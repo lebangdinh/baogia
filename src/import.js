@@ -24,7 +24,7 @@ function priceValue(text) {
 function copiedProduct(text) {
   let lines = String(text || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   const location = lines.findIndex(s => /^(?:giá tại|giá bán tại|giá ở)\b/i.test(s) || /^giá tại\s/i.test(s));
-  const heading = lines.slice(0,location<0?8:location).find(s=>s.length>6 && !/[:₫%]|(?:\d[.\s]\d{3}\s*đ)|^https?:|^giá |^khuyến mãi|^trang chủ|^điện máy xanh$|^thế giới di động$/i.test(s));
+  const heading = '';
   const region = location >= 0 ? lines[location] : '';
   const possible = lines.slice(location<0?0:location+1).map(s=>s.replace(/~~/g,''));
   const first = possible.findIndex(s => /^(?:(?:giá bán(?: lẻ)?|giá gốc|giá niêm yết|giá đã giảm|giá khuyến mãi)\s*[:：]?\s*)?\d[\d.,\s]*(?:đ|₫|vnd)/i.test(s));
@@ -44,15 +44,21 @@ function visibleProduct(doc) {
     }
     return '';
   };
-  const name=txt('h1');if(!name)return null;
-  const present=priceValue(txt('.box-price-present, .bs_price strong, .price-present'));
-  const old=priceValue(txt('.box-price-old, .price-old'));
-  const region=txt('.area-price, .box03 .address');
-  const lines=(doc.body.innerText||'').split(/\r?\n/);
-  const position=lines.findIndex(s=>/^\s*giá tại\s/i.test(s));
-  const block=position<0?null:copiedProduct(lines.slice(position,position+8).join('\n'));
+  const name=txt('h1');if(!name || /banner top bar/i.test(name))return null;
+  // Both retail sites use the current selling-price span next to a struck-through price.
+  const current=[...doc.querySelectorAll('.box-price-present,.bs_price strong,.price-present,span.text-red-5')].find(el=>el.getClientRects().length&&priceValue(el.innerText));
+  const present=current?priceValue(current.innerText):null;
+  let old=null;
+  for(let el=current,depth=0;el&&depth<5&&!old;el=el.parentElement,depth++){
+    const amounts=[...el.querySelectorAll('del,.box-price-old,.price-old')].filter(v=>v.getClientRects().length).map(v=>priceValue(v.innerText)).filter(Boolean);
+    if(amounts.length===1 && amounts[0]>=present)old=amounts[0];
+  }
+  const lines=(doc.body.innerText||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const at=lines.findIndex(s=>/^giá tại(?:\s|$)/i.test(s));
+  const region=at<0?'':lines[at].replace(/^Giá tại$/i,'Giá tại '+(lines[at+1]||''));
+  const block=at<0?null:copiedProduct(lines.slice(at,at+8).join('\n'));
   const sale=present??block?.sale??null;
-  const price=old??block?.price??sale;
+  const price=old??(block?.sale===sale?block.price:null)??sale;
   const image=doc.querySelector('meta[property="og:image"]')?.content||'';
-  return {name,price,sale,region:block?.region||region,image:image.startsWith('https://')?image:''};
+  return {name,price,sale,region,image:image.startsWith('https://')?image:''};
 }
