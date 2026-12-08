@@ -1,0 +1,8 @@
+{
+ "manifest_version":3,"name":"Sổ báo giá – đọc trang sản phẩm","version":"1.0.0",
+ "description":"Lấy thông tin từ trang Điện Máy Xanh hoặc TGDD người dùng mở để lập báo giá.",
+ "content_scripts":[
+  {"matches":["https://bao-gia-cua-hang-dinh-819.topzone-8858.chatgpt.site/*"],"js":["bridge.js"]},
+  {"matches":["https://www.dienmayxanh.com/*","https://dienmayxanh.com/*","https://www.thegioididong.com/*","https://thegioididong.com/*"],"js":["import.js","retail.js"]}
+ ]
+}
