@@ -1,1 +1,12 @@
-{"branch": "CHI NHÁNH CÔNG TY CỔ PHẦN ĐẦU TƯ ĐIỆN MÁY XANH", "address": "", "hotline": "", "tax": "", "contact": "", "terms": "", "lineFormula": "SL * GIA_GIAM", "totalFormula": "TONG_DONG", "title": "BẢNG BÁO GIÁ", "thanks": ""}
+{
+  "branch": "CHI NHÁNH CÔNG TY CỔ PHẦN ĐẦU TƯ ĐIỆN MÁY XANH",
+  "address": "351 Nguyễn Hữu Thọ, P. Hoà Cường, Tp. Đà Nẵng",
+  "hotline": "1900 232 460",
+  "tax": "0303217354-005",
+  "contact": "0909 936 989",
+  "terms": "1. Giá trên đã bao gồm 08% VAT\n2. Thanh toán bằng chuyển khoản hoặc tiền mặt trước khi nhận hàng\n3. Hàng hoá được bảo hành theo tiêu chuẩn nhà sản xuất và phân phối",
+  "lineFormula": "SL * GIA_GIAM",
+  "totalFormula": "TONG_DONG",
+  "title": "BẢNG BÁO GIÁ",
+  "thanks": "Cảm ơn Quý khách đã cộng tác với Thegioididong.com!"
+}
