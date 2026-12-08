@@ -3,15 +3,29 @@ const $=id=>document.getElementById(id), money=n=>n.toLocaleString('vi-VN'), esc
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date()), key='so-bao-gia-v2';
 const fields=['client','phone','company','ctax','caddr','issued','expiry','branch','address','hotline','tax','contact','terms','note','title','thanks'];
 const blank=()=>({...DEFAULTS,issued:today,items:[]});let state=blank(),book,rows=[],catalog=[],tab='manual',image='',lookupSeq=0;
-try{const saved=JSON.parse(localStorage.getItem(key));if(saved&&Array.isArray(saved.items))state={...state,...saved}}catch{}
-if(state.branch==="CHI NHÁNH CÔNG TY CỔ PHẦN THẾ GIỚI DI ĐỘNG")state.branch=DEFAULTS.branch;
-const save=()=>{try{localStorage.setItem(key,JSON.stringify(state))}catch{}};
+let previousDraft;
+try{
+  const saved=JSON.parse(localStorage.getItem(key));
+  if(saved&&Array.isArray(saved.items)){
+    if(saved.branch==='CHI NHÁNH CÔNG TY CỔ PHẦN THẾ GIỚI DI ĐỘNG')saved.branch=DEFAULTS.branch;
+    for(const k of Object.keys(DEFAULTS))if(typeof saved[k]==='string')state[k]=saved[k];
+    if(saved.items.length||['client','phone','company','ctax','caddr','expiry','note'].some(k=>saved[k])){
+      previousDraft={...blank(),...saved};
+      $('resume').hidden=false;
+    }
+  }
+}catch{}
+$('resume').onclick=()=>{
+  if(!previousDraft)return;
+  state=previousDraft;previousDraft=null;$('resume').hidden=true;sync();
+};
+const save=()=>{try{localStorage.setItem(key,JSON.stringify(state));previousDraft=null;$('resume').hidden=true}catch{}};
 function date(v){return v?v.split('-').reverse().join('/'):''}
 function number(v){if(typeof v==='number')return Number.isSafeInteger(v)&&v>=0?v:NaN;let s=String(v??'').trim().replace(/\s*(?:₫|đ|VND)$/i,'').trim();if(!/^(?:\d+|\d{1,3}(?:[., ]\d{3})+)$/.test(s))return NaN;let n=Number(s.replace(/[., ]/g,''));return Number.isSafeInteger(n)?n:NaN}
 function sync(){$("lineFormula").value=state.lineFormula;$("totalFormula").value=state.totalFormula;for(const k of fields)$(k).value=state[k]||'';$('date').textContent=date(state.issued);render()}
 for(const k of fields)$(k).oninput=()=>{state[k]=$(k).value;save();$('date').textContent=date(state.issued)};
 const total=()=>state.items.length?grand().n:0;
-function render(){const box=$('items');box.replaceChildren();if(!state.items.length)box.innerHTML='<div class="empty">Chưa có sản phẩm trong báo giá.</div>';
+function render(){const box=$('items');box.replaceChildren();$('itemCard').hidden=state.items.length===0;
 state.items.forEach((p,i)=>{const div=document.createElement('div');div.className='item';
 for(const [k,title] of [['name','Tên hàng hoá'],['qty','SL'],['price','Giá bán lẻ'],['sale','Giá đã giảm']]){const lab=document.createElement('label'),input=document.createElement('input');lab.textContent=title;input.value=k==='name'?p[k]:money(p[k]);if(k!=='name')input.inputMode='numeric';input.onchange=()=>{let v=k==='name'?input.value.trim():number(input.value);if(k==='name'?!v:!Number.isFinite(v)||(k==='qty'&&v<1)){alert('Vui lòng kiểm tra lại giá trị vừa nhập.');render();return}const candidate={...p,[k]:v};try{grand(state.items.map((item,j)=>j===i?candidate:item))}catch(e){alert(e.message);render();return}p[k]=v;save();render()};lab.append(input);div.append(lab)}
 const del=document.createElement('button');del.textContent='Xóa';del.onclick=()=>{state.items.splice(i,1);save();render()};div.append(del);const sub=document.createElement('small');sub.textContent='Thành tiền '+money(lineCalc(p).n)+' ₫';div.append(sub);box.append(div)});
