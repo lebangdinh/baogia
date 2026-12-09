@@ -1,9 +1,15 @@
 importScripts('import.js');
 const origin='https://bao-gia-cua-hang-dinh-819.topzone-8858.chatgpt.site';
+function isQuotePage(sender){
+  if(sender?.frameId!==0)return false;
+  if(sender.origin===origin)return true;
+  return sender.origin==='https://lebangdinh.github.io' &&
+    Boolean(sender.url?.startsWith('https://lebangdinh.github.io/baogia/'));
+}
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 function sameProduct(a,b){return a&&b&&a.hostname.replace(/^www\./,'')===b.hostname.replace(/^www\./,'')&&a.pathname.replace(/\/$/,'')===b.pathname.replace(/\/$/,'')&&a.searchParams.get('code')===b.searchParams.get('code')}
 chrome.runtime.onConnect.addListener(port=>{
-  if(port.name!=='retail-lookup'||port.sender?.origin!==origin||port.sender.frameId!==0)return;
+  if(port.name!=='retail-lookup'||!isQuotePage(port.sender))return;
   let closed=false,started=false;
   port.onDisconnect.addListener(()=>{closed=true});
   port.onMessage.addListener(async raw=>{

@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Sổ báo giá – đọc trang sản phẩm",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Lấy thông tin từ trang Điện Máy Xanh hoặc TGDD người dùng mở để lập báo giá.",
   "content_scripts": [
     {
       "matches": [
-        "https://bao-gia-cua-hang-dinh-819.topzone-8858.chatgpt.site/*"
+        "https://bao-gia-cua-hang-dinh-819.topzone-8858.chatgpt.site/*",
+        "https://lebangdinh.github.io/baogia/*"
       ],
       "js": [
         "bridge.js"
