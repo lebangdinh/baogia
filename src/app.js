@@ -2,14 +2,16 @@
 const $=id=>document.getElementById(id), money=n=>n.toLocaleString('vi-VN'), esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Ho_Chi_Minh'}).format(new Date()), key='so-bao-gia-v2';
 const fields=['client','phone','company','ctax','caddr','issued','expiry','branch','address','hotline','tax','contact','terms','note','title','thanks'];
-const blank=()=>({...DEFAULTS,issued:today,items:[]});let state=blank(),book,rows=[],catalog=[],tab='manual',image='',lookupSeq=0;
+const vatTerm = /giá trên đã bao gồm\s+(\d+(?:[.,]\d+)?)\s*%\s*VAT/iu;
+const blank=()=>({...DEFAULTS,issued:today,vatRate:'8',items:[]});let state=blank(),book,rows=[],catalog=[],tab='manual',image='',lookupSeq=0;
 let previousDraft;
 try{
   const saved=JSON.parse(localStorage.getItem(key));
   if(saved&&Array.isArray(saved.items)){
     if(saved.branch==='CHI NHÁNH CÔNG TY CỔ PHẦN THẾ GIỚI DI ĐỘNG')saved.branch=DEFAULTS.branch;
     for(const k of Object.keys(DEFAULTS))if(typeof saved[k]==='string')state[k]=saved[k];
-    if(saved.items.length||['client','phone','company','ctax','caddr','expiry','note'].some(k=>saved[k])){
+    if(saved.vatRate===undefined)saved.vatRate=saved.terms?.match(vatTerm)?.[1].replace(',','.')||'8';
+    if(saved.items.length||saved.vatRate!=='8'||['client','phone','company','ctax','caddr','expiry','note'].some(k=>saved[k])){
       previousDraft={...blank(),...saved};
       $('resume').hidden=false;
     }
@@ -22,8 +24,18 @@ $('resume').onclick=()=>{
 const save=()=>{try{localStorage.setItem(key,JSON.stringify(state));previousDraft=null;$('resume').hidden=true}catch{}};
 function date(v){return v?v.split('-').reverse().join('/'):''}
 function number(v){if(typeof v==='number')return Number.isSafeInteger(v)&&v>=0?v:NaN;let s=String(v??'').trim().replace(/\s*(?:₫|đ|VND)$/i,'').trim();if(!/^(?:\d+|\d{1,3}(?:[., ]\d{3})+)$/.test(s))return NaN;let n=Number(s.replace(/[., ]/g,''));return Number.isSafeInteger(n)?n:NaN}
-function sync(){$("lineFormula").value=state.lineFormula;$("totalFormula").value=state.totalFormula;for(const k of fields)$(k).value=state[k]||'';$('date').textContent=date(state.issued);render()}
+function sync(){$("vatRate").value=state.vatRate;$("lineFormula").value=state.lineFormula;$("totalFormula").value=state.totalFormula;for(const k of fields)$(k).value=state[k]||'';$('date').textContent=date(state.issued);render()}
 for(const k of fields)$(k).oninput=()=>{state[k]=$(k).value;save();$('date').textContent=date(state.issued)};
+$('vatRate').oninput=()=>{
+  if(!$('vatRate').validity.valid)return;
+  state.vatRate=$('vatRate').value;
+  save();
+};
+function quoteTerms(quote){
+  const rate=Number(quote.vatRate).toLocaleString('vi-VN',{maximumFractionDigits:20});
+  const line='Giá trên đã bao gồm '+rate+'% VAT';
+  return vatTerm.test(quote.terms)?quote.terms.replace(vatTerm,line):line+'\n'+quote.terms;
+}
 const total=()=>state.items.length?grand().n:0;
 function render(){const box=$('items');box.replaceChildren();$('itemCard').hidden=state.items.length===0;
 state.items.forEach((p,i)=>{const div=document.createElement('div');div.className='item';
@@ -81,8 +93,8 @@ async function lookupProduct(){
   }catch{if(id===lookupSeq){$('helperInfo').open=true;say('Máy chủ chưa đọc được trang này. Cài tiện ích v2 một lần để tự lấy giá từ trình duyệt khi dán link.')}}finally{if(id===lookupSeq)$('lookup').disabled=false}
 }
 $('lookup').onclick=lookupProduct;
-function makePaper(){const s=state;const row=(label,k)=>'<p>'+label+' '+esc(s[k])+'</p>';return '<div class="brandrow"><div><strong>'+esc(s.branch)+'</strong>'+row('Địa chỉ:', 'address')+row('Điện thoại:', 'hotline')+row('Mã số thuế:', 'tax')+row('Điện thoại:', 'contact')+'</div><img src="/logo0.jpeg" alt=""><img src="/logo1.png" alt=""></div><h1>'+esc(s.title)+'</h1><strong>Kính gởi Quý khách</strong><div class="info"><div>'+row('Anh / Chị:', 'client')+row('Điện thoại:', 'phone')+row('Tên công ty:', 'company')+row('Mã số thuế:', 'ctax')+row('Địa chỉ:', 'caddr')+'</div><div><p>Ngày báo giá: '+date(s.issued)+'</p><p>Hiệu lực đến: '+date(s.expiry)+'</p></div></div><div class="scroll"><table><thead><tr>'+['STT','Tên hàng hoá','SL','Giá bán lẻ','Giá đã giảm','Thành tiền'].map((v,i)=>'<th class="'+(i>=2?'num':'')+'">'+v+'</th>').join('')+'</tr></thead><tbody>'+s.items.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+(p.image?'<img src="'+esc(p.image)+'" alt="">':'')+esc(p.name)+'</td>'+[p.qty,p.price,p.sale,lineCalc(p).n].map(x=>'<td class="num">'+money(x)+'</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th colspan="5" class="num">Tổng cộng (VND)</th><th class="num">'+money(total())+'</th></tr></tfoot></table></div><h3>Các điều khoản lưu ý</h3><p>'+esc(s.terms)+'</p><p>'+esc(s.note)+'</p><p>Nếu quý khách cần hỗ trợ thêm thông tin, vui lòng liên hệ với:</p>'+row('Siêu thị:', 'address')+'<p class="end">'+esc(s.thanks)+'</p>'}
-function prepare(){if(!state.items.length){alert('Anh thêm ít nhất một sản phẩm trước khi xuất báo giá.');return false}if(!state.issued||(state.expiry&&state.expiry<state.issued)){alert('Kiểm tra lại ngày báo giá và ngày hết hiệu lực.');return false}return true}
+function makePaper(){const s=state;const row=(label,k)=>'<p>'+label+' '+esc(s[k])+'</p>';return '<div class="brandrow"><div><strong>'+esc(s.branch)+'</strong>'+row('Địa chỉ:', 'address')+row('Điện thoại:', 'hotline')+row('Mã số thuế:', 'tax')+row('Điện thoại:', 'contact')+'</div><img src="/logo0.jpeg" alt=""><img src="/logo1.png" alt=""></div><h1>'+esc(s.title)+'</h1><strong>Kính gởi Quý khách</strong><div class="info"><div>'+row('Anh / Chị:', 'client')+row('Điện thoại:', 'phone')+row('Tên công ty:', 'company')+row('Mã số thuế:', 'ctax')+row('Địa chỉ:', 'caddr')+'</div><div><p>Ngày báo giá: '+date(s.issued)+'</p><p>Hiệu lực đến: '+date(s.expiry)+'</p></div></div><div class="scroll"><table><thead><tr>'+['STT','Tên hàng hoá','SL','Giá bán lẻ','Giá đã giảm','Thành tiền'].map((v,i)=>'<th class="'+(i>=2?'num':'')+'">'+v+'</th>').join('')+'</tr></thead><tbody>'+s.items.map((p,i)=>'<tr><td>'+(i+1)+'</td><td>'+(p.image?'<img src="'+esc(p.image)+'" alt="">':'')+esc(p.name)+'</td>'+[p.qty,p.price,p.sale,lineCalc(p).n].map(x=>'<td class="num">'+money(x)+'</td>').join('')+'</tr>').join('')+'</tbody><tfoot><tr><th colspan="5" class="num">Tổng cộng (VND)</th><th class="num">'+money(total())+'</th></tr></tfoot></table></div><h3>Các điều khoản lưu ý</h3><p>'+esc(quoteTerms(s))+'</p><p>'+esc(s.note)+'</p><p>Nếu quý khách cần hỗ trợ thêm thông tin, vui lòng liên hệ với:</p>'+row('Siêu thị:', 'address')+'<p class="end">'+esc(s.thanks)+'</p>'}
+function prepare(){if(!$('vatRate').reportValidity())return false;if(!state.items.length){alert('Anh thêm ít nhất một sản phẩm trước khi xuất báo giá.');return false}if(!state.issued||(state.expiry&&state.expiry<state.issued)){alert('Kiểm tra lại ngày báo giá và ngày hết hiệu lực.');return false}return true}
 $('preview').onclick=()=>{if(prepare()){$('previewbody').innerHTML=makePaper();$('dlg').showModal()}};$('close').onclick=()=>$('dlg').close();$('print').onclick=$('print2').onclick=async()=>{if(!prepare())return;if($('dlg').open)$('dlg').close();$('paper').innerHTML=makePaper();await Promise.race([Promise.all([...$('paper').querySelectorAll('img')].map(i=>i.decode().catch(()=>{}))),new Promise(r=>setTimeout(r,2500))]);window.print()};window.onbeforeprint=()=>{$('paper').innerHTML=makePaper()};
 $('fresh').onclick=()=>{if(confirm('Tạo báo giá trống và thay bản nháp hiện tại?')){const prev=state;state=blank();for(const k of Object.keys(DEFAULTS))state[k]=prev[k];save();sync();setTab('manual');$('url').value=''}};sync();
 
