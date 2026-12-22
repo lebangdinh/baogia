@@ -1,1 +1,11 @@
-{"name":"baogia","private":true,"type":"module","scripts":{"build":"node build.mjs","dev":"node build.mjs && node dev.mjs"}}
+{
+  "name": "baogia",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:pages": "node build-pages.mjs",
+    "dev": "node build.mjs && node dev.mjs",
+    "test": "node tests.mjs && node retail-tests.mjs && node features.test.mjs"
+  }
+}

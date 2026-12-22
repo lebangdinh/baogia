@@ -1,16 +1,61 @@
-const vendors=new Set(['dienmayxanh.com','www.dienmayxanh.com','thegioididong.com','www.thegioididong.com']);
-function valid(s){let u=new URL(s);if(u.protocol!=='https:'||!vendors.has(u.hostname)||u.port||u.username||u.password)throw Error('Dùng link HTTPS của Điện Máy Xanh hoặc Thế Giới Di Động.');return u}
-function decode(s){return String(s||'').replace(/&amp;/gi,'&').replace(/&quot;/gi,'"').replace(/&#39;|&apos;/gi,"'").replace(/&nbsp;/gi,' ').trim()}
-function product(html){let meta={};for(const m of html.matchAll(/<meta\b[^>]+>/gi)){let a={};for(const v of m[0].matchAll(/([\w:-]+)\s*=\s*(["'])(.*?)\2/gs))a[v[1].toLowerCase()]=decode(v[3]);meta[a.property||a.name||a.itemprop]=a.content}
-let p;function walk(v){if(!v||typeof v!=='object'||p)return;if([v['@type']].flat().some(x=>typeof x==='string'&&/(?:^|\/)Product$/i.test(x))){p=v;return}Object.values(v).forEach(walk)}
-for(const m of html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)){try{walk(JSON.parse(m[1]))}catch{}}
-let offer=[p?.offers||{}].flat()[0]||{},name=decode(p?.name||html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1]?.replace(/<[^>]+>/g,'')||meta['og:title']),image=[p?.image].flat()[0]||meta['og:image'];if(typeof image==='object')image=image.url;
-function amount(v){let s=String(v??'').trim().replace(/\s*(₫|đ|VND)$/i,'').trim();if(/^\d+\.00$/.test(s))s=s.slice(0,-3);if(!/^(?:\d+|\d{1,3}(?:[., ]\d{3})+)$/.test(s))return null;let n=Number(s.replace(/[., ]/g,''));return Number.isSafeInteger(n)&&n>0?n:null}
-function classPrice(cl){return amount(html.match(new RegExp('<(?:p|span|div|del)[^>]*class=["\'][^"\']*\\b'+cl+'\\b[^"\']*["\'][^>]*>\\s*([^<]+)','i'))?.[1])}
-const red=/<span\b[^>]*class=["'][^"']*\btext-red-5\b[^"']*["'][^>]*>\s*([\d.,\s]+[₫đ])\s*<\/span>/i.exec(html);
-const current=red?amount(red[1]):null;
-const adjacent=current?html.slice(red.index+red[0].length,red.index+red[0].length+550).match(/^(?:(?!<(?:section|article|h[1-6]|button)\b)[\s\S])*?<del\b[^>]*>\s*([\d.,\s]+[₫đ])\s*<\/del>/i):null;
-let sale=classPrice('box-price-present')??current??amount(offer.price??meta['product:price:amount']??meta.price),retail=classPrice('box-price-old')??amount(adjacent?.[1])??sale;
-if(!name||/forbidden|access denied|just a moment|banner top bar/i.test(name)||(!p&&!sale&&!html.match(/box-price|product-detail|detail-price/i)))throw Error('Trang chưa cung cấp thông tin sản phẩm. Anh có thể nhập tên và giá bên dưới.');return {name,image:typeof image==='string'&&image.startsWith('https://')?image:'',price:retail,sale}}
-async function getProduct(s){let u=valid(s);for(let i=0;i<4;i++){const r=await fetch(u,{redirect:'manual',signal:AbortSignal.timeout(10000),headers:{Accept:'text/html'}});if([301,302,303,307,308].includes(r.status)){u=valid(new URL(r.headers.get('Location'),u).href);continue}if(!r.ok)throw Error('Website bán lẻ chưa cho đọc link này. Anh có thể nhập tên và giá bên dưới.');return product(await r.text())}throw Error('Link chuyển hướng quá nhiều lần.')}
-export default {async fetch(req){let u=new URL(req.url);if(u.pathname==='/product'){try{return Response.json(await getProduct(u.searchParams.get('url')),{headers:{'cache-control':'no-store'}})}catch(err){return Response.json({error:err.message},{status:422})}}let asset=ASSETS[u.pathname];if(!asset)return new Response('Not found',{status:404});let bytes=Uint8Array.from(atob(asset[1]),c=>c.charCodeAt(0));return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')),{headers:{'content-type':asset[0],'cache-control':'no-cache','x-content-type-options':'nosniff'}})}};
+const origins=["https://lebangdinh.github.io"];
+const json=(data,status=200)=>Response.json(data,{status,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+async function historyRequest(req,db){
+ if(req.method!=="POST"||!req.headers.get("content-type")?.startsWith("text/plain"))return json({},405);
+ const {op,token,uid,payload,after}=JSON.parse(await (await readBytes(req.body,1751000)).text());
+ const ok=x=>typeof x==="string"&&/^[A-Za-z0-9_-]{43}$/.test(x);
+ if(!ok(token))return json({},400);
+ const hash=new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token)));
+ const ch=btoa(String.fromCharCode(...hash));
+ const query=sql=>db.prepare(sql);
+ if(op==="list"){
+  if(!Number.isSafeInteger(after)||after<0)return json({},400);
+  const page=await query("SELECT seq,uid,length(payload)=0 AS deleted FROM history WHERE channel=? AND seq>? ORDER BY seq LIMIT 200").bind(ch,after).all();
+  return json({items:page.results})
+ }
+ if(!ok(uid))return json({},400);
+ if(op==="get"){
+  const row=await query("SELECT payload FROM history WHERE channel=? AND uid=?").bind(ch,uid).first();
+  return json({payload:row?.payload||""})
+ }
+ if(op==="put"){
+  if(typeof payload!=="string"||payload.length<50||payload.length>1750000||/[^A-Za-z0-9_=-]/.test(payload))return json({},413);
+  await query("INSERT OR IGNORE INTO history(channel,uid,payload) VALUES(?,?,?)").bind(ch,uid,payload).run();
+  return json({ok:true})
+ }
+ if(op==="delete"){
+  await query("INSERT OR REPLACE INTO history(channel,uid,payload) VALUES(?,?,?)").bind(ch,uid,"").run();
+  return json({ok:true})
+ }
+ return json({},400)
+}
+async function route(req,env){
+ const u=new URL(req.url),p=u.searchParams;
+ if(req.method==="OPTIONS")return new Response(null,{status:204});
+ if(u.pathname==="/sync")return historyRequest(req,env.DB);
+ if(req.method!=="GET")return json({},405);
+ if(u.pathname==="/photo")return photo(p.get("url"));
+ if(u.pathname==="/product"){
+  const target=productURL(p.get("url")),province=p.get("province");
+  if(!target||!Object.hasOwn(Retail.regions,province))return json({},400);
+  const reason={};const data=await readProduct(target,province,reason);
+  return data?json(data):json(reason,422)
+ }
+ if(u.pathname==="/")return json({service:"Sổ báo giá",version:4});
+ return json({},404)
+}
+export default {
+ async fetch(req,env){
+  const origin=req.headers.get("Origin");
+  if(origin&&!origins.includes(origin))return json({},403);
+  let r;
+  try{r=await route(req,env)}catch{r=json({error:"Dịch vụ tạm thời không phản hồi."},503)}
+  if(origin){
+   r.headers.set("Vary","Origin");
+   r.headers.set("Access-Control-Allow-Origin",origin);
+   r.headers.set("Access-Control-Allow-Methods","GET, POST, OPTIONS");
+   r.headers.set("Access-Control-Allow-Headers","Content-Type")
+  }
+  return r
+ }
+};

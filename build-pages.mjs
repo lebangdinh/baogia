@@ -1,14 +1,7 @@
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-
-mkdirSync('docs', {recursive: true});
-
-const html = readFileSync('src/page.html', 'utf8');
-const defaults = JSON.stringify(JSON.parse(readFileSync('src/defaults.json', 'utf8'))).replace(/</g, '\\u003c');
-const script = '<script>const DEFAULTS = ' + defaults + ';</script>';
-writeFileSync('docs/index.html', html.replace('<script src="./app.js" defer>', script + '<script src="./app.js" defer>'));
-writeFileSync('docs/.nojekyll', '');
-
-for (const name of readdirSync('src')) {
-  if (['defaults.json', 'page.html', 'worker.mjs'].includes(name)) continue;
-  copyFileSync('src/' + name, 'docs/' + name);
+import {copyFileSync,mkdirSync,writeFileSync} from "node:fs";
+mkdirSync("docs",{recursive:true});
+for(const name of ["app.js","tools.js","link-panel.js","retail.js","sync.js","style.css","Inter-400Regular.woff","Inter-700Bold.woff","Inter-license.txt","mark.svg","xlsx.js","baogia-helper.zip"]){
+ copyFileSync("src/"+name,"docs/"+name);
 }
+copyFileSync("src/page.html","docs/index.html");
+writeFileSync("docs/.nojekyll","");
