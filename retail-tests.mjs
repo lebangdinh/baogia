@@ -72,7 +72,7 @@ assert.equal((await readProduct(u,province)).via,"page");
 assert.equal((await readProduct(u,province)).price,2490000);
 assert.equal((await readProduct(u,"1000")).sale,null);
 console.log("OK: public catalogue, regional and SKU checks, colors, special offers, unavailable stock, fallback");
-const lookups=vm.runInContext('\n'+fs.readFileSync("src/link-panel.js","utf8")+'\n;({otherMarket,acceptableOther,lookupMarkets})',context);
+const lookups=vm.runInContext('\n'+fs.readFileSync("src/link-panel.js","utf8")+'\n;({otherMarket,acceptableOther,lookupMarkets,compareURL})',context);
 const phone=new URL('https://www.thegioididong.com/dtdd/may-thu?code=00123');
 const secondary=lookups.otherMarket(phone);
 assert.equal(secondary.href,'https://www.dienmayxanh.com/dien-thoai/may-thu?code=00123');
@@ -92,3 +92,40 @@ const aborter=new AbortController();
 await lookups.lookupMarkets(phone,province,aborter.signal,alternative,async target=>{if(target===phone){aborter.abort();return null}return ref});
 assert.equal(offered,1);
 console.log("OK: separate optional second retailer, no automatic substitution, cancellation");
+
+// Synthetic fixtures. No catalogue values are bundled in the app.
+const sample="https://www.topzone.vn/ipad/may-a?code=00123";
+const top=R.fromShare("Xem "+sample+"&utm_source=ignored");
+assert.equal(top.href,sample);assert.equal(R.store(top),"TopZone");
+assert.equal(R.productURL("topzone.vn/ipad/may-a/?code=00123").href,sample);
+for(const v of ["topzone.vn/tekzone/tin","topzone.vn/ipad","topzone.vn.invalid/ipad/test","https://topzone.vn@foo.bar/ipad/test","topzone.vn/api/list","topzone.vn/gio-hang/mua"])assert.equal(R.productURL(v),null);
+const tq=catalogQuery(top,province);
+assert.equal(tq.api.hostname,"api.topzone.vn");assert.equal(tq.headers.siteid,"16");assert.equal(tq.headers.os,"WebTZ");
+assert.equal(tq.api.searchParams.get("productCode"),"00123");assert.equal(tq.api.searchParams.get("provinceId"),province);
+assert.equal(catalogQuery(R.productURL("topzone.vn/ipad/may-a"),province).api.searchParams.get("url"),"ipad/may-a");
+const apple={...fixture,sellerId:16,name:'iPad mẫu "A" {x}',url:"ipad/may-a",filter:[...fixture.filter,{label:"Phiên bản master",values:[
+ {url:"ipad/may-a",name:"Nhỏ",productCodes:["00123"]},{url:"ipad/may-b",name:"Lớn",productCodes:["00999"]},{url:"https://example.org/other",name:"Sai",productCodes:["00123"]}]}],
+ lstUrlMapProductCode:fixture.lstUrlMapProductCode.map((v,i)=>({...v,url:i===2?"ipad/may-b":"ipad/may-a"}))};
+const tz=(o={})=>parseCatalog({code:0,data:{...apple,...o}},top,province);
+assert.equal(tz().variants.length,2);assert.equal(tz().versions.length,2);
+assert.equal(tz().versions[1].url,"https://www.topzone.vn/ipad/may-b");
+assert.equal(tz().sale,regular.price);assert.equal(tz().price,regular.sysPrice);
+assert.equal(tz({sellerId:2}),null);assert.equal(tz({provinceId:"1019"}).sale,null);
+assert.equal(tz({productCode:"00423"}).sale,null);assert.equal(tz({productPrices:[{...regular,isCanBuy:false}]}).sale,null);
+assert.equal(tz({url:"ipad/may-b"}),null);
+const pageFor=area=>"<script>self.__next_f.push("+JSON.stringify([1,JSON.stringify({province:{provinceId:area},product:apple})])+")</script>";
+context.fetch=async link=>link===tq.api.href?new Response(null,{status:502}):new Response(pageFor(1020),{headers:{"Content-Type":"text/html"}});
+assert.equal((await readProduct(top,province)).sale,regular.price);
+context.fetch=async link=>link===tq.api.href?new Response(null,{status:502}):new Response(pageFor(1027),{headers:{"Content-Type":"text/html"}});
+assert.equal((await readProduct(top,province)).sale,null);
+const topPhone=R.productURL("topzone.vn/iphone/may-thu"),sku="0000000000001";
+const sameItem={...c,name:"iPhone thử",sku};
+const target=lookups.compareURL(topPhone,sameItem);
+assert.equal(target.href,"https://www.dienmayxanh.com/dien-thoai/may-thu?code="+sku);
+assert.equal(lookups.compareURL(target,sameItem).href,topPhone.href+"?code="+sku);
+const second={...sameItem,source:target.href};
+assert(lookups.acceptableOther(topPhone,second,province,target));
+for(const bad of [{sku:"0000000000002"},{province:"1019"},{source:sample},{soldOut:true},{sale:null}])
+ assert(!lookups.acceptableOther(topPhone,{...second,...bad},province,target));
+assert.equal(lookups.compareURL(target,{...sameItem,mismatched:true}),null);
+console.log("OK: TopZone domain, catalogue, embedded detail, region, version, stock and exact-SKU comparison");

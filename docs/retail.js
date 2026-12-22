@@ -1,6 +1,6 @@
 // Adapted from baogia's import.js. The client and the server share URL and price checks.
 const Retail=(()=>{
- const stores={"dienmayxanh.com":"Điện Máy Xanh","thegioididong.com":"Thế Giới Di Động"};
+ const stores={"dienmayxanh.com":"Điện Máy Xanh","thegioididong.com":"Thế Giới Di Động","topzone.vn":"TopZone"};
  const host=u=>u.hostname.replace(/^www\./,"");
  function productURL(input){
   let value=String(input||"").trim();
@@ -12,7 +12,9 @@ const Retail=(()=>{
    const path=u.pathname.replace(/\/+$/,"");
    if(!/^\/[A-Za-z0-9-]+\/[A-Za-z0-9_-]+(?:\.html)?$/i.test(path)||path.length>500)return null;
    if(/^\/(?:hoi-dap|kinh-nghiem-hay|tin-tuc|tin-tuc-su-kien|game-app|khuyen-mai|tin-nhanh|lien-he|cart|gio-hang|user|api|dang-nhap)\//i.test(path))return null;
-   const out=new URL("https://"+u.hostname+path);
+   const top=host(u)==="topzone.vn";
+   if(top&&!/^\/(?:iphone|ipad|mac|macbook|imac|apple-watch|watch|am-thanh|tai-nghe|loa|airpods|phu-kien|adapter-sac|sac-du-phong|cap-sac|phim-but|op-lung-iphone|op-lung-ipad|mieng-dan-man-hinh|mieng-dan-camera|tui-chong-soc|day-apple-watch|tui-dung-airpods|chuot-may-tinh|ban-phim|airtag|hub-chuyen-doi|tv-box|tui-dung-phu-kien|mieng-phu-ban-phim|micro-thu-am|camera-hanh-trinh-hanh-dong|gay-tu-suong|flycam|but-cam-ung|apple-tv|micro-thu-am-podcast-livestream)\//i.test(path))return null;
+   const out=new URL("https://"+(top?"www.topzone.vn":u.hostname)+path);
    for(const key of ["code","color","variant","sku","pid","productId"]){
     const id=u.searchParams.get(key);
     if(id&&/^[a-z0-9_-]{1,64}$/i.test(id))out.searchParams.set(key,id)

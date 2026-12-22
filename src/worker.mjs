@@ -41,7 +41,7 @@ async function route(req,env){
   const reason={};const data=await readProduct(target,province,reason);
   return data?json(data):json(reason,422)
  }
- if(u.pathname==="/")return json({service:"Sổ báo giá",version:5});
+ if(u.pathname==="/")return json({service:"Sổ báo giá",version:6});
  return json({},404)
 }
 export default {

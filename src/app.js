@@ -372,6 +372,8 @@ function openHistory(){
 }
 
 Object.assign(icons,{
+ up:"M6 15l6-6 6 6",down:"M6 9l6 6 6-6",
+ cart:"M3 3h2l3 12h11l2-9H6M10 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0 M19 20a1 1 0 1 1-2 0 1 1 0 0 1 2 0",
  camera:"M3 6h5l2-3h4l2 3h5v14H3z M16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
  link:"M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.8 1.8M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.8-1.8",
  clock:"M3 12a9 9 0 1 0 2.8-6.55L3 8M3 3v5h5M12 7v5l3.5 2",
@@ -427,9 +429,10 @@ function layout(){
  const mode=(id,opts,attr="")=>`<select id="bg-${id}" ${attr}>${opts.map(([k,t])=>`<option value="${k}">${t}</option>`).join("")}</select>`;
  const area=(id,t,p,n)=>`<label>${t}<textarea id="bg-${id}" data-field="${id}" rows="${n}" maxlength="1600" placeholder="${p}"></textarea></label>`;
  const fileBtns=()=>[["pdf","PDF","P"],["docx","Word","W"],["xlsx","Excel","X"]].map(([k,t,l])=>`<button type="button" data-file="${k}" aria-label="Xuất ${t}"><b class="badge ${k}" aria-hidden="true">${k==="pdf"?'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M12 4v11m-5-5 5 5 5-5M5 17v3h14v-3"/></svg>':l}</b>${t}</button>`).join("");
+ const wave=`<svg class="wave" aria-hidden="true" viewBox="0 0 390 160" preserveAspectRatio="none" fill="none">${Array.from({length:31},(_,i)=>`<path d="M 60 ${190-i*1.1} C ${194+i*4} ${182-i*6.2}, ${255+i*3} ${190+i*1.2}, 412 ${12+i*3.6}" stroke="currentColor" stroke-width=".85" opacity="${.17+i*.009}"/>`).join("")}</svg>`;
  const part=(k,s)=>`<h2>${ic(k)}${s}</h2>`;
  root.innerHTML=`
- <header><div class="brand"><span class="mark">${ic("bill")}</span><div><strong>Sổ báo giá</strong><small>Điện Máy Xanh</small></div></div><div class="tools" id="bg-toolbar">${btn("history","Lịch sử","clock","soft")}${btn("setup","Thiết lập","tune","flat")}${btn("new","Tạo mới","plus")}</div><button type="button" id="bg-returnDraft" class="soft" hidden>${ic("back")}Về bản nháp</button></header>
+ <header><div class="brand"><span class="mark"><svg viewBox="0 0 44 44" aria-hidden="true"><path d="M12 8h14l6 6v22l-5-2.8-5 2.8-5-2.8-5 2.8z" fill="white"/><path d="M25 8v7h7" fill="#9CCBFF"/><path d="M17 19h10m-10 5h6" fill="none" stroke="#2759eb" stroke-linecap="round" stroke-width="2.4"/><circle cx="31" cy="30" r="6" fill="#ffc647"/><path d="m28.5 30 1.8 1.7 3.3-3.4" fill="none" stroke="#162e78" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"/></svg></span><div><strong>Sổ báo giá</strong><small>Điện Máy Xanh</small></div></div><div class="tools" id="bg-toolbar">${btn("history","Lịch sử","clock","flat")}${btn("setup","Thiết lập","tune","flat")}${btn("new","Tạo mới","plus")}</div><button type="button" id="bg-returnDraft" class="soft" hidden>${ic("back")}Về bản nháp</button></header>
  <section id="bg-library" hidden aria-labelledby="bg-historyTitle">
   <div class="intro"><div><h1 id="bg-historyTitle">Lịch sử báo giá</h1><small>Mỗi lần lưu hoặc xuất tệp, web chỉ thêm phiên bản có thay đổi.</small></div></div>
   <div class="panel archivePanel">
@@ -459,7 +462,7 @@ function layout(){
  <small>Ảnh chữ ký sẽ có trong bản in và lịch sử đã lưu. Chỉ dùng chữ ký được phép sử dụng.</small>
  ${area("terms","Điều khoản thanh toán và bảo hành","Nội dung gửi khách hàng",3)}
  </section>
- <div class="intro"><div><h1>Lập báo giá</h1><small id="bg-status"></small></div><div class="tools editTools">${btn("formulas","Công thức","fx")}<button type="button" id="bg-saveQuote" aria-label="Lưu báo giá">${ic("save")}<span>Lưu<span class="fullLabel"> báo giá</span></span></button>${btn("peek","Xem trước","eye","primary")}</div></div>
+ <div class="intro"><div class="draftTitle"><h1>Lập báo giá</h1><small id="bg-status"></small></div><div class="tools editTools">${btn("formulas","Công thức","fx")}<button type="button" id="bg-saveQuote" aria-label="Lưu báo giá">${ic("save")}<span>Lưu<span class="fullLabel"> báo giá</span></span></button>${btn("quickItems","Sản phẩm","box","soft")}${btn("peek","Xem trước","eye","primary")}</div></div>
  <section class="panel" id="bg-formbox" hidden>
  <div class="head">${part("fx","Công thức tính giá")}${btn("fclose","Đóng","x","flat")}</div>
  <label>Thành tiền mỗi dòng<input id="bg-line" maxlength="180" spellcheck="false"></label>
@@ -482,7 +485,7 @@ function layout(){
    </div>
   </div>
   <label>Địa chỉ khách hàng<textarea rows="1" maxlength="900" data-field="caddr" id="bg-caddr" placeholder="Nhập địa chỉ hoặc tra theo MST"></textarea></label>
-  <small id="bg-lookupHint">Chọn Tra cứu hoặc nhấn Enter để gửi riêng mã số thuế doanh nghiệp tới VietQR.</small>
+  <small id="bg-lookupHint">${ic("lock")} Tra cứu qua VietQR chỉ gửi mã số thuế doanh nghiệp.</small>
   <div id="bg-lookupStatus" role="status"></div>
   <small id="bg-altNames" hidden></small>
   <div id="bg-match" class="matched" hidden>
@@ -497,7 +500,7 @@ function layout(){
  <div class="tri">${field("code","Mã báo giá","BG-…")}${field("issued","Ngày báo giá","","date")}${field("expiry","Hiệu lực đến","","date")}</div>
  </section>
  <section class="panel products">
- <div class="head">${part("box",'Sản phẩm <span id="bg-count">0</span>')}<div class="tools productTools">${btn("link","Dán link","link","soft")}${btn("paste","Excel / CSV","paste","action")}</div></div>
+ <div class="head"><div class="productTitle">${part("box",'Sản phẩm <span id="bg-count">0</span>')}<small>Điện Máy Xanh <i>·</i> TGDĐ <i>·</i> TopZone</small></div><div class="tools productTools">${btn("paste","Excel / CSV","paste","flat")}${btn("link","Dán link","link","soft")}</div></div>
  <div id="bg-links" hidden></div>
  <div id="bg-pastebox" hidden>
  <label>Chọn bảng giá Excel hoặc CSV<input type="file" id="bg-file" accept=".xlsx,.xls,.csv"></label>
@@ -514,8 +517,8 @@ function layout(){
  <section class="panel">${part("note","Ghi chú & điều khoản")}${area("note","Ghi chú cho khách hàng","Giao hàng, lắp đặt, bảo hành…",2)}
  <details><summary>Điều khoản trên báo giá</summary><p id="bg-termsPreview"></p>${btn("editTerms","Sửa điều khoản","tune","action")}</details></section>
  </div>
- <aside><section class="panel summary">
- <div class="totalbox"><div>Tổng thanh toán</div><output id="bg-total" aria-live="polite">0 ₫</output><small id="bg-taxText"></small></div>
+ <aside><section class="panel summary" id="bg-summary" tabindex="-1">
+ <div class="totalbox">${wave}<div class="totalHead"><span>Tổng thanh toán</span><span class="units">${ic("cart")}<span id="bg-units">0 SP</span></span></div><output id="bg-total" aria-live="polite">0 ₫</output><small id="bg-taxText"></small></div>
  <div class="suminner"><div id="bg-sum"></div>
  <label>Chiết khấu toàn đơn<div class="discount"><input inputmode="decimal" id="bg-order" data-field="order" placeholder="0" maxlength="19">${mode("orderType",[["pct","%"],["amt","₫"]],'data-field="orderType" aria-label="Loại chiết khấu toàn đơn"')}</div></label>
  <div class="taxrow"><label>Cách tính VAT${mode("taxMode",[["included","Đã gồm VAT"],["extra","Cộng VAT"]],'data-field="taxMode"')}</label>${field("vat","VAT (%)","8","text",'inputmode="decimal"')}</div>
@@ -523,6 +526,10 @@ function layout(){
  </div></section>
  <div class="safe">${ic("lock")}<span id="bg-privacy">Dữ liệu được xử lý trên thiết bị này.</span></div></aside>
  </div>
+ <div class="mobilePay">
+ <button id="bg-jumpTotal" type="button" aria-label="Xem tổng tiền và chiết khấu"><small>Tổng tiền ${ic("down")}</small><strong id="bg-liveTotal">0 ₫</strong></button>
+ <button id="bg-quickLink" type="button" class="soft" title="Dán link sản phẩm" aria-label="Dán link sản phẩm">${ic("link")}<span>Dán link</span></button>
+ ${btn("mobilePeek","Xem trước","eye","primary")}</div>
  </div>
  <div id="bg-preview" hidden><div class="intro">
  <div class="tools" id="bg-liveTools">${btn("back","Chỉnh sửa","note")}${btn("savePreview","Lưu báo giá","save","soft")}</div>
@@ -552,7 +559,8 @@ function logic(){
  $("new").setAttribute("aria-label","Tạo mới");$("setup").setAttribute("aria-label","Thiết lập thông tin chi nhánh");
  function save(){
   let ok=false;if(canSave)try{localStorage.setItem(key,JSON.stringify(s));ok=true}catch{}
-  $("status").textContent=ok?"Đã lưu nháp trên thiết bị":"Bản nháp trong phiên này";
+  $("status").classList.toggle("local",ok);
+  $("status").textContent=ok?"Đã lưu nháp trên máy":"Nháp trong phiên này";
   $("privacy").textContent=ok?(devices.on()?"Lịch sử đang đồng bộ giữa các máy đã ghép. Nháp chỉ lưu trên máy này.":"Xuất tệp sẽ tự lưu báo giá vào lịch sử trên trình duyệt này."):"Xuất file trước khi đóng trang để giữ báo giá.";
  }
  const active=p=>!!(p.photo||text(p.name)||text(p.price)||text(p.disc)||p.qty!=="1");
@@ -654,7 +662,7 @@ function logic(){
   else fillPerson()
  };
 
- function details(b){show("morebox",b);$("more").innerHTML=ic(b?"x":"plus")+(b?"Thu gọn":"Thông tin công ty");$("more").setAttribute("aria-expanded",b);if(b)fitCompany()}
+ function details(b){show("morebox",b);$("more").innerHTML=(b?"Thu gọn":"Thông tin công ty")+ic(b?"up":"down");$("more").setAttribute("aria-expanded",b);if(b)fitCompany()}
  function renderSignature(){
   const signed=isJpeg(s.signature);
   show("signImg",signed);show("signClear",signed);
@@ -706,10 +714,12 @@ function logic(){
   try{
    valid(!problem,problem);let d=compute(a);
    let line=(title,v,cl="")=>`<div class="sumline ${cl}"><span>${title}</span><b>${cash(v)}</b></div>`;
-   $("sum").innerHTML=line("Giá gốc ("+fmt(d.units)+" SP)",d.gross)+line("Giảm trên sản phẩm",d.base-d.gross,"green")+(d.adj?line("Theo công thức",d.adj):"")+line("Tạm tính",d.calc,"em")+line("Giảm toàn đơn",-d.cut||0,"green")+(s.taxMode==="extra"?line("VAT",d.tax):"");
-   $("total").textContent=cash(d.total);$("taxText").textContent=(s.taxMode==="extra"?"Đã cộng ":"Giá đã gồm ")+fmt(d.rate)+"% VAT";
+   $("sum").innerHTML=line("Giá gốc",d.gross)+line("Giảm trên sản phẩm",d.base-d.gross,"green")+(d.adj?line("Theo công thức",d.adj):"")+line("Tạm tính",d.calc,"em")+line("Giảm toàn đơn",-d.cut||0,"green")+(s.taxMode==="extra"?line("VAT",d.tax):"");
+   $("units").textContent=fmt(d.units)+" SP";$("total").textContent=cash(d.total);$("taxText").textContent=(s.taxMode==="extra"?"Đã cộng ":"Giá đã gồm ")+fmt(d.rate)+"% VAT";
    $("error").textContent=!s.issued||s.expiry&&s.expiry<s.issued?"Kiểm tra ngày báo giá và hạn hiệu lực.":"";
-  }catch(e){$("total").textContent="—";$("taxText").textContent="Chưa thể tính tổng";$("sum").innerHTML="";$("error").textContent=e.message}
+  }catch(e){$("units").textContent="—";$("total").textContent="—";$("taxText").textContent="Chưa thể tính tổng";$("sum").innerHTML="";$("error").textContent=e.message}
+  $("liveTotal").textContent=$("total").textContent;
+  $("total").classList.toggle("wide",$("total").textContent.length>15);
  }
  function change(){summarize();save()}
   const ledger=openHistory();
@@ -931,6 +941,10 @@ function logic(){
      const next=fresh();for(let k of ["agent","agentPhone","signLabel","signature","template","address","tax","hotline","contact","terms","thanks","title","vat","taxMode","lineFormula","totalFormula"])next[k]=s[k];
      replaceDraft(next);break
     }
+    case "bg-jumpTotal":$("summary").scrollIntoView({behavior:"smooth",block:"start"});break;
+    case "bg-quickItems":$("link").closest(".products").scrollIntoView({behavior:"smooth",block:"start"});break;
+    case "bg-quickLink":if($("links").hidden)$("link").click();focus($("url"));$("links").scrollIntoView({block:"start"});break;
+    case "bg-mobilePeek":
     case "bg-peek":preview();break;
     case "bg-back":setPage(false);fitNames();break;
     case "bg-add":{let i=s.items.findIndex(p=>!active(p));if(i<0){s.items.push(blank());draw();change();i=s.items.length-1}focus($("list").querySelector('[data-index="'+i+'"] .name textarea'));break}

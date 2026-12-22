@@ -1,4 +1,4 @@
-// Read public product metadata on the two retailer sites, with no account or customer data.
+// Read public product metadata on supported retailer sites, with no account or customer data.
 const {productURL,amount,goodName,fromBlock}=Retail;
 function decode(v){
  const names={amp:"&",quot:'"',apos:"'",nbsp:" ",lt:"<",gt:">",ndash:"–",times:"×",reg:"®"};
@@ -102,9 +102,36 @@ async function limitedHTML(response){
  }
  return html+decoder.decode()
 }
+// The storefront embeds regional product data in JSON. Parse only the product object, never scripts.
+function topZonePage(html,u,province){
+ const chunks=[];
+ for(const m of html.matchAll(/<script\b[^>]*>\s*self\.__next_f\.push\((\[[\s\S]*?\])\)\s*;?\s*<\/script>/gi)){
+  try{const part=JSON.parse(m[1]);if(part[0]===1&&typeof part[1]==="string")chunks.push(part[1])}catch{}
+ }
+ const raw=chunks.join("");
+ const area=/"province":\{"provinceId":(\d{4})\b/.exec(raw)?.[1];
+ if(!area||!Object.hasOwn(Retail.regions,area))return null;
+ const fragment=/"product":\s*(?=\{)/.exec(raw);
+ if(!fragment)return null;
+ const begin=fragment.index+fragment[0].length;
+ let depth=0,quoted=false;
+ for(let i=begin;i<raw.length;i++){
+  const c=raw[i];
+  if(quoted&&c==="\\"){i++;continue}
+  if(c==='"'){quoted=!quoted;continue}
+  if(quoted)continue;
+  if(c==="{")depth++;
+  if(c==="}"&&--depth===0){
+   try{return parseCatalog({code:0,provinceId:area,data:JSON.parse(raw.slice(begin,i+1))},u,province||area)}
+   catch{return null}
+  }
+ }
+ return null
+}
 async function readProductPage(start,province,reason={}){
  const chosen=Object.hasOwn(Retail.regions,province)&&Retail.regions[province];
- const prefix=Retail.host(start)==="dienmayxanh.com"?"dmx":"tgdd";
+ const top=Retail.host(start)==="topzone.vn";
+ const prefix=top?"tz":Retail.host(start)==="dienmayxanh.com"?"dmx":"tgdd";
  const locationHeaders=chosen?{Cookie:prefix+"_provinceId="+province+"; "+prefix+"_provinceName="+encodeURIComponent(chosen)}:{};
  let u=start;
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),7500);
@@ -122,7 +149,7 @@ async function readProductPage(start,province,reason={}){
     u=target;continue
    }
    if(!res.ok||!res.headers.get("content-type")?.includes("text/html")){await res.body?.cancel();return null}
-   const html=await limitedHTML(res),product=parser(html,u);
+   const html=await limitedHTML(res),product=top?topZonePage(html,u,province):parser(html,u);
    if(!product)reason.invalidPage=true;
    if(product&&chosen){
     const actual=/defaultProvince[^}]{0,30}provinceId\D{1,8}(\d{4})/.exec(html)?.[1];
@@ -140,16 +167,18 @@ async function readProductPage(start,province,reason={}){
 // The same public catalogue used by the product pages. Never send customer data or browser cookies.
 function catalogQuery(u,province){
  const mobile=Retail.host(u)==="thegioididong.com";
- const api=new URL(mobile?"https://api.thegioididong.com/gw/bus-tgdd-tmdt/api/Product/GetProductDetail":"https://api.dienmayxanh.com/gw/bus-dmx-tmdt/api/Product/GetProductDetail");
+ const top=Retail.host(u)==="topzone.vn";
+ const api=new URL(top?"https://api.topzone.vn/gw/bus-topzone-tmdt/api/Product/GetProductDetail":mobile?"https://api.thegioididong.com/gw/bus-tgdd-tmdt/api/Product/GetProductDetail":"https://api.dienmayxanh.com/gw/bus-dmx-tmdt/api/Product/GetProductDetail");
  const code=u.searchParams.get("code")||u.searchParams.get("sku");
- if(code){api.searchParams.set("productCode",code);api.searchParams.set("modelCode","0")}
+ if(code){api.searchParams.set("productCode",code);if(!top)api.searchParams.set("modelCode","0")}
  else api.searchParams.set("url",u.pathname.slice(1));
  api.searchParams.set("provinceId",province);
- return {api,headers:{Accept:"application/json",siteid:mobile?"1":"2",provinceid:String(province),os:mobile?"WebTGDD":"WebDMX","Accept-Language":"vi-VN,vi;q=0.9"}}
+ return {api,headers:{Accept:"application/json",siteid:top?"16":mobile?"1":"2",provinceid:String(province),os:top?"WebTZ":mobile?"WebTGDD":"WebDMX","Accept-Language":"vi-VN,vi;q=0.9"}}
 }
 function parseCatalog(json,u,province){
  const data=json?.data;
  if(json?.code!==0||!data||!Object.hasOwn(Retail.regions,province))return null;
+ if(Retail.host(u)==="topzone.vn"&&String(data.sellerId)!=="16")return null;
  const name=goodName(data.name),sku=String(data.productCode||"");
  const code=u.searchParams.get("code")||u.searchParams.get("sku");
  const cleanPath=v=>typeof v==="string"?v.split(/[?#]/)[0].replace(/^\/|\/$/g,"").toLowerCase():"";
@@ -169,6 +198,16 @@ function parseCatalog(json,u,province){
   const matches=map.filter(v=>cleanPath(v?.url)===path&&codes.includes(String(v?.productCode)));
   if(matches.length===1&&/^[\w-]{1,48}$/.test(matches[0].productCode))variants.push({name:label,code:String(matches[0].productCode)})
  }
+ const versions=[];
+ const group=(Array.isArray(data.filter)?data.filter:[]).find(f=>/phiên bản|dung lượng/i.test(f?.label));
+ for(const v of (Array.isArray(group?.values)?group.values:[]).slice(0,24)){
+  const label=String(v?.name||"").trim(),dest=cleanPath(v?.url);
+  if(!label||label.length>60||!dest||dest.split("/")[0]!==path.split("/")[0]||!Array.isArray(v.productCodes))continue;
+  const link=productURL(u.origin+"/"+dest);
+  if(!link||versions.some(x=>x.url===link.href))continue;
+  if(!map.some(x=>cleanPath(x?.url)===dest&&v.productCodes.some(code=>String(code)===String(x.productCode))))continue;
+  versions.push({name:label,url:link.href})
+ }
  const prices=Array.isArray(data.productPrices)?data.productPrices:[];
  const offers=prices.filter(p=>p&&(!p.productPEId||[sku,String(data.productPEId||"")].includes(String(p.productPEId))));
  const viable=offers.filter(p=>p.isCanBuy===true&&amount(p.price)&&!p.isSpecialPolicy&&(!p.provinceId||String(p.provinceId)===String(province)));
@@ -181,7 +220,7 @@ function parseCatalog(json,u,province){
  const sale=unavailable?null:amount(best.price);
  const price=sale?Math.max(sale,best.isHideSysPrice?0:amount(best.sysPrice)||0):null;
  const image=!mismatch&&/^https:\/\/(?:cdn|cdnv2)\.tgdd\.vn\//i.test(data.avatar||"")?data.avatar:"";
- return {name,color,image,sku,variants,variant:!!code,mismatched:mismatch,wrongRegion,region:wrongRegion?"":Retail.regions[province],province:String(province),
+ return {name,color,image,sku,variants,versions,variant:!!code,mismatched:mismatch,wrongRegion,region:wrongRegion?"":Retail.regions[province],province:String(province),
   source:u.href,price,sale,soldOut,ambiguous,inconsistent:!ambiguous&&offers.length>1,online:!!(best?.isOnline||data.isOnlineOnly),storeOnly:!!data.isOnlyAtStore,
   via:"catalog",checkedAt:Date.now()}
 }

@@ -5,15 +5,26 @@ function otherMarket(u){
  if([...u.searchParams.keys()].some(k=>!["code","sku"].includes(k)))return null;
  const [,category,slug]=u.pathname.split("/");
  const shared=["tai-nghe","laptop","may-tinh-bang","tablet","loa","sac-dtdd","pin-sac-du-phong","dong-ho-thong-minh","dong-ho-deo-tay","chuot-may-tinh","ban-phim","camera-giam-sat","may-in","man-hinh-may-tinh","may-tinh-de-ban","cap-dien-thoai","phu-kien"];
- const changes=dmx?{"dien-thoai":"dtdd"}:{"dtdd":"dien-thoai"};
+ const changes=Retail.host(u)==="topzone.vn"?{"iphone":"dien-thoai","mac":"laptop","ipad":"may-tinh-bang","apple-watch":"dong-ho-thong-minh","am-thanh":"tai-nghe"}:dmx?{"dien-thoai":"dtdd"}:{"dtdd":"dien-thoai"};
  if(!shared.includes(category)&&!Object.hasOwn(changes,category))return null;
  const host=dmx?"www.thegioididong.com":"www.dienmayxanh.com";
  return Retail.productURL("https://"+host+"/"+(changes[category]||category)+"/"+slug+u.search)
 }
-function acceptableOther(requested,result,market){
- const target=otherMarket(requested);
+function compareURL(u,p){
+ if(!u||!p||p.mismatched||p.wrongRegion||!p.sale||!p.sku||!(/^\d{8,18}$/).test(p.sku))return null;
+ const [,section,slug]=u.pathname.split("/");
+ const top=Retail.host(u)==="topzone.vn";
+ const cat=({"dien-thoai":"iphone","dtdd":"iphone","may-tinh-bang":"ipad","tablet":"ipad","laptop":"mac","may-tinh-de-ban":"mac","dong-ho-thong-minh":"apple-watch","tai-nghe":"am-thanh","loa":"am-thanh"})[section];
+ if(!top&&(!cat||!/(?:iphone|ipad|macbook|mac mini|imac|apple watch|airpods|homepod)/i.test(p.name)))return null;
+ const target=top?otherMarket(u):Retail.productURL("https://www.topzone.vn/"+cat+"/"+slug);
+ if(!target)return null;
+ target.search="";target.searchParams.set("code",p.sku);
+ return target
+}
+function acceptableOther(requested,result,market,expected=null){
+ const target=expected||otherMarket(requested);
  if(!target||!result||result.via!=="catalog"||result.source!==target.href)return false;
- const wanted=requested.searchParams.get("code")||requested.searchParams.get("sku");
+ const wanted=expected?.searchParams.get("code")||requested.searchParams.get("code")||requested.searchParams.get("sku");
  return !result.wrongRegion&&!result.mismatched&&!result.soldOut&&!result.ambiguous&&
    result.province===String(market)&&result.region===Retail.regions[market]&&
    !!result.sku&&(!wanted||result.sku===wanted)&&!!Retail.amount(result.sale)&&
@@ -42,7 +53,7 @@ async function lookupMarkets(u,market,signal,showOther,request=productRequest,de
   }).catch(()=>null);
   return otherPromise
  };
- if(other)timer=setTimeout(checkOther,delay);
+ if(other&&Retail.host(u)!=="topzone.vn")timer=setTimeout(checkOther,delay);
  try{
   const main=await request(u,market,signal);
   if(main||signal.aborted)return main;
@@ -55,7 +66,7 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
  controls.innerHTML=[
   '<div class="linkHeading"><label for="bg-url">Link sản phẩm</label><button id="bg-closeLink" type="button" class="flat" aria-label="Đóng ô dán link">'+ic("x")+'</button></div>',
   '<label class="market">Khu vực lấy giá<select id="bg-province"></select></label>',
-  '<div class="urlRow"><input id="bg-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" maxlength="3500" aria-describedby="bg-linkStatus" placeholder="Link Điện Máy Xanh hoặc TGDĐ">',
+  '<div class="urlRow"><input id="bg-url" type="url" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="url" maxlength="3500" aria-describedby="bg-linkStatus" placeholder="Dán đường dẫn sản phẩm tại đây">',
   btn("fetchLink","Lấy dữ liệu","download","primary")+'</div>',
   '<div id="bg-linkStatus" role="status" aria-live="polite"></div>',
   '<a class="openRetail" id="bg-originalURL" hidden target="_blank" rel="noopener noreferrer"></a>',
@@ -63,11 +74,12 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
   '<div><b id="bg-otherLabel"></b><p id="bg-otherName"></p></div>',
   '<div class="otherPrice"><strong id="bg-otherAmount"></strong><s id="bg-otherOld"></s><small id="bg-otherWhen"></small></div>',
   '<small id="bg-otherExplain"></small><div class="otherTools"><a id="bg-otherURL" class="openRetail" target="_blank" rel="noopener noreferrer"></a>'+btn("chooseOther","Dùng giá tham khảo","check","soft")+'</div></div>',
-  '<details id="bg-helper"><summary>Lấy giá bằng Chrome / Edge trên máy tính</summary><small>Nếu máy chủ không đọc được link, có thể dùng tiện ích đọc trang sản phẩm. Chọn đúng tỉnh trên trang bán hàng rồi thử lại.</small><a href="./baogia-helper.zip" download>Tải tiện ích</a><small>Giải nén, mở mục Tiện ích mở rộng, bật Chế độ nhà phát triển, chọn Tải tiện ích đã giải nén và mở thư mục vừa giải nén. Tải lại trang báo giá.</small></details>',
+  '<details id="bg-helper"><summary>Tiện ích Chrome / Edge cho ĐMX và TGDĐ</summary><small>Nếu máy chủ không đọc được link, có thể dùng tiện ích đọc trang sản phẩm. Chọn đúng tỉnh trên trang bán hàng rồi thử lại.</small><a href="./baogia-helper.zip" download>Tải tiện ích</a><small>Giải nén, mở mục Tiện ích mở rộng, bật Chế độ nhà phát triển, chọn Tải tiện ích đã giải nén và mở thư mục vừa giải nén. Tải lại trang báo giá.</small></details>',
   '<input id="url" type="hidden"><div id="bg-product" hidden>',
   '<div class="shopInfo"><img alt="" referrerpolicy="no-referrer" width="67" height="67" hidden id="bg-productImg"><div><a id="bg-source" rel="noreferrer noopener" target="_blank"></a><small id="bg-sourceInfo"></small></div></div>',
-  '<label id="bg-variantWrap" hidden>Màu sản phẩm<select id="bg-variant"></select></label>',
-  '<label>Tên sản phẩm từ link<textarea id="bg-productName" maxlength="200" rows="2"></textarea></label>',
+  '<div class="versionRow" hidden id="bg-options"><label id="bg-versionWrap" hidden>Phiên bản<select id="bg-version"></select></label><label id="bg-variantWrap" hidden>Màu sản phẩm<select id="bg-variant"></select></label></div>',
+  '<div id="bg-checkStore" hidden>'+btn("verifyStore","So giá","search","soft")+'<small role="status" id="bg-storeResult"></small></div>',
+  '<label>Tên sản phẩm từ link<textarea id="bg-productName" maxlength="200" rows="1"></textarea></label>',
   '<div class="linkNumbers"><label>Giá bán lẻ (₫)<input id="bg-basePrice" inputmode="numeric" placeholder="Nhập giá gốc" maxlength="19"></label><label>Giá bán (₫)<input id="bg-nowPrice" inputmode="numeric" placeholder="Giá sau giảm" maxlength="19"></label><label>Số lượng<input id="bg-linkQty" inputmode="numeric" maxlength="6" value="1"></label></div>',
   '<details id="bg-copyPrice"><summary>Dán giá sao chép từ trang sản phẩm</summary><label>Dán tên, khu vực và giá từ trang bán hàng<textarea id="bg-priceText" rows="3"></textarea></label>'+btn("usePrice","Đọc giá đã dán","paste","soft")+'</details>',
   '<div class="linkTotal"><div><small>Thành tiền dự kiến</small><strong id="bg-linkTotal">—</strong></div>'+btn("addLink","Thêm vào báo giá","plus","primary")+'</div>',
@@ -76,28 +88,28 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
  const url=$("url"),get=$("fetchLink"),hint=$("linkStatus"),name=$("productName"),price=$("basePrice"),sale=$("nowPrice"),qty=$("linkQty");
  const market=$("province"),installed=()=>document.documentElement.dataset.baogiaHelper==="2";
  const gh=location.hostname==="lebangdinh.github.io";
- show("helper",gh&&!installed());
+ show("helper",false);
  for(const [id,label] of Object.entries(Retail.regions).sort((a,b)=>a[1].localeCompare(b[1],"vi")))market.add(new Option(label,id));
  market.value="1020";
  try{const prev=localStorage.getItem("bg-market");if(Object.hasOwn(Retail.regions,prev))market.value=prev}catch{}
  market.onchange=()=>{try{localStorage.setItem("bg-market",market.value)}catch{} if(Retail.fromShare(url.value))load(qty.value);else changed()};
- let photoJob=Promise.resolve(""),timer,request,seq=0,source=null,info=null;
+ let comparing,photoJob=Promise.resolve(""),timer,request,seq=0,source=null,info=null;
  const status=(msg,bad=false)=>{hint.textContent=msg;hint.classList.toggle("problem",bad)};
  function stop(){
-  ++seq;clearTimeout(timer);request?.abort();request=null;
+  ++seq;comparing?.abort();clearTimeout(timer);request?.abort();request=null;
   get.disabled=false;get.innerHTML=ic("download")+"Lấy dữ liệu"
  }
  function clear(){
-  stop();show("comparison",false);show("originalURL",false);show("variantWrap",false);
+  stop();$("originalURL").after($("comparison"));show("helper",false);show("checkStore",false);show("comparison",false);show("originalURL",false);show("variantWrap",false);
   $("chooseOther").onclick=null;$("productImg").removeAttribute("src");source=info=null;photoJob=Promise.resolve("");show("product",false);show("productImg",false);
   name.value=price.value=sale.value=$("priceText").value=$("linkError").textContent="";
   $("copyPrice").open=false;qty.value="1";$("source").removeAttribute("href");
-  status("Dán một link để tự lấy tên và giá. Kiểm tra khu vực trước khi thêm.")
+  status("Điện Máy Xanh, Thế Giới Di Động và TopZone. Dán link để tự lấy giá theo khu vực.")
  }
  function open(on){
   show("links",on);$("link").setAttribute("aria-expanded",String(on));$("link").classList.toggle("changed",on);
   if(on){show("pastebox",false);focus(url);if(url.value&&!source)changed();fitProduct()}
-  else if(request||timer)stop()
+  else{comparing?.abort();if(request||timer)stop()}
  }
  const normalize=el=>{const v=Retail.amount(el.value);if(v)el.value=fmt(v)};
  function row(){
@@ -107,13 +119,18 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
   if(b&&b>a)throw Error("Giá bán không được cao hơn giá bán lẻ.");
   const q={name:text(name.value).replace(/\s+/g," "),qty:qty.value.trim(),price:fmt(a),disc:b&&a!==b?fmt(b):"",mode:b&&a!==b?"sale":"pct",source:source.href};
   if(info?.region&&!info.wrongRegion)q.region=info.region;
-  if(info?.sku&&!info.mismatched)q.sku=info.sku;
+  if(info?.sku&&!info.mismatched){
+   q.sku=info.sku;
+   if(!source.search&&info.variants?.some(v=>v.code===info.sku)){
+    const specific=new URL(source);specific.searchParams.set("code",info.sku);q.source=specific.href
+   }
+  }
   if(info?.checkedAt&&a===info.price&&(b||a)===info.sale)q.checkedAt=info.checkedAt;
   return q
  }
  function fitProduct(){
   if(!name.getClientRects().length)return;
-  name.style.height="auto";
+  name.style.height="0";
   name.style.height=Math.max(44,name.scrollHeight+2)+"px"
  }
  if(typeof ResizeObserver!=="undefined"){
@@ -134,7 +151,7 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
     p.wrongRegion=true;p.price=p.sale=null
    }
   }
-  info=p;source=u;renderChoices(p);
+  info=p;source=u;renderChoices(p);offerComparison(u,p);
   const label=Retail.store(u),extra=p?.color&&!p.name.toLowerCase().includes(p.color.toLowerCase())?" - "+p.color:"";
   $("source").href=u.href;$("source").textContent=label+" ↗";
   const variant=u.searchParams.get("code")||p?.sku;
@@ -168,24 +185,65 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
    root.querySelector("#url").value=u.href;window.dispatchEvent(new Event("baogia-lookup"))
   })
  }
- const variant=$("variant");
+ const variant=$("variant"),version=$("version");
  const stamp=p=>p?.checkedAt?new Date(p.checkedAt).toLocaleTimeString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit"}):"";
  function renderChoices(p){
   const choices=Array.isArray(p?.variants)&&!p.mismatched&&!p.wrongRegion?p.variants.filter(c=>/^[\w-]{1,48}$/.test(c?.code)&&c.name):[];
   const ok=choices.length>1&&choices.some(c=>c.code===p.sku);
+  const versions=Array.isArray(p?.versions)&&!p.mismatched&&!p.wrongRegion?p.versions.filter(v=>{
+   const dest=Retail.productURL(v?.url);
+   return dest&&dest.origin===source.origin&&dest.pathname.split("/")[1]===source.pathname.split("/")[1]&&v.name
+  }):[];
+  const current=versions.find(v=>new URL(v.url).pathname===source.pathname);
+  const hasVersions=versions.length>1&&!!current;
+  show("options",ok||hasVersions);show("versionWrap",hasVersions);version.replaceChildren();
+  if(hasVersions){
+   for(const v of versions)version.add(new Option(v.name,v.url));
+   version.value=current.url
+  }
   show("variantWrap",ok);variant.replaceChildren();
   if(ok){
    for(const c of choices)variant.add(new Option(c.name,c.code));
    variant.value=p.sku
   }
  }
+ version.onchange=()=>{
+  const choice=Retail.productURL(version.value);
+  if(!source||!choice||choice.origin!==source.origin)return;
+  url.value=choice.href;load(qty.value)
+ };
  variant.onchange=()=>{
   if(!source||!variant.value)return;
   const target=new URL(source.href);
   target.search="";target.searchParams.set("code",variant.value);
   url.value=target.href;load(qty.value)
  };
- function showComparison(original,target,p){
+ function offerComparison(u,p){
+  const target=compareURL(u,p),btn=$("verifyStore"),out=$("storeResult");
+  show("checkStore",!!target);out.textContent="";btn.onclick=null;
+  if(!target)return;
+  const label="So giá "+Retail.store(target);
+  btn.textContent=label;btn.disabled=false;
+  btn.onclick=async()=>{
+   const serial=seq,area=market.value,ctl=comparing=new AbortController();
+   btn.disabled=true;btn.textContent="Đang so giá…";out.textContent="";
+   show("comparison",false);
+   const timeout=setTimeout(()=>ctl.abort(),22500);
+   try{
+    const match=await productRequest(target,area,ctl.signal);
+    if(seq!==serial||controls.hidden)return;
+    if(!acceptableOther(u,match,area,target)){
+     const same=match?.source===target.href&&match.sku===p.sku&&match.region===Retail.regions[area]&&!match.mismatched&&!match.wrongRegion;
+     out.textContent=same&&match.soldOut?Retail.store(target)+" báo hết hàng hoặc ngừng bán mã này.":!match?"Nguồn chưa phản hồi. Thử so giá lại sau.":"Chưa có giá xác thực cho cùng mã ở khu vực này.";
+     return
+    }
+    showComparison(u,target,match,p);
+    $("comparison").scrollIntoView({block:"nearest",behavior:"smooth"})
+   }finally{clearTimeout(timeout);if(seq===serial){btn.textContent=label;btn.disabled=false;comparing=null}}
+  }
+ }
+ function showComparison(original,target,p,current=null){
+  if(current)$("checkStore").after($("comparison"));
   $("otherLabel").textContent="Giá từ "+Retail.store(target)+" tại "+p.region;
   $("otherName").textContent=[p.name,p.color,p.sku].filter(Boolean).join(" · ");
   $("otherAmount").textContent=cash(p.sale);
@@ -193,6 +251,10 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
   $("otherWhen").textContent=[stamp(p)&&"Lúc "+stamp(p),p.online&&"Chỉ bán online",p.storeOnly&&"Chỉ bán tại cửa hàng",p.inconsistent&&"Có nhiều mức giá"].filter(Boolean).join(" · ");
   const go=$("otherURL");go.href=target.href;go.textContent="Xem sản phẩm ↗";
   $("otherExplain").textContent="Chưa xác nhận được giá từ "+Retail.store(original)+". Kiểm tra phiên bản trước khi dùng giá từ nguồn khác.";
+  if(current){
+   const delta=p.sale-current.sale;
+   $("otherExplain").textContent="Cùng mã hàng · "+(delta===0?"Giá bằng với ":((delta<0?"Thấp hơn ":"Cao hơn ")+cash(Math.abs(delta))+" so với "))+Retail.store(original)+"."
+  }
   const serial=seq;
   $("chooseOther").textContent="Dùng giá "+Retail.store(target);
   $("chooseOther").onclick=()=>{
@@ -206,7 +268,7 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
  async function load(keepQty){
   clear();
   const u=Retail.fromShare(url.value);
-  if(!u){status("Cần link chi tiết sản phẩm từ dienmayxanh.com hoặc thegioididong.com.",true);return}
+  if(!u){status("Dùng link sản phẩm của Điện Máy Xanh, Thế Giới Di Động hoặc TopZone.",true);return}
   if(typeof keepQty==="string")qty.value=keepQty;
   url.value=u.href;const serial=seq,area=market.value,ctl=request=new AbortController();
   const time=setTimeout(()=>ctl.abort(),23500);
@@ -214,7 +276,7 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
   $("originalURL").href=u.href;$("originalURL").textContent="Mở trang "+Retail.store(u)+" ↗";show("originalURL",true);
   try{
    let p;
-   if(gh&&installed()){
+   if(gh&&installed()&&Retail.host(u)!=="topzone.vn"){
     const helperCtl=new AbortController(),stop=()=>helperCtl.abort();
     ctl.signal.addEventListener("abort",stop,{once:true});
     const max=setTimeout(stop,7600);
@@ -231,6 +293,7 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
    if(seq!==serial)return;
    if(p){show("comparison",false);show("originalURL",false)}
    display(u,p||null);
+   show("helper",!p?.sale&&gh&&!installed()&&Retail.host(u)!=="topzone.vn");
    if(!p&&!$("comparison").hidden){
     status("Nguồn ban đầu chưa trả về giá. Anh có thể chọn mức giá tham khảo bên dưới hoặc nhập tay.",true);
     $("copyPrice").open=false
@@ -241,7 +304,7 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
  function changed(){
   clear();const u=Retail.fromShare(url.value);
   if(u){status("Đã nhận link "+Retail.store(u)+". Đang chuẩn bị lấy dữ liệu…");timer=setTimeout(load,480)}
-  else if(url.value.trim())status("Dùng link chi tiết sản phẩm Điện Máy Xanh hoặc Thế Giới Di Động.",true)
+  else if(url.value.trim())status("Dùng link sản phẩm của Điện Máy Xanh, Thế Giới Di Động hoặc TopZone.",true)
  }
  $("link").onclick=()=>open(controls.hidden);
  $("closeLink").onclick=()=>{open(false);focus($("link"))};
