@@ -5,7 +5,9 @@
 
 1. Điền thông tin khách, hoặc chọn **Tra cứu** để gửi riêng mã số thuế doanh nghiệp đến VietQR. Kiểm tra tên và địa chỉ được trả về. Người nhận và số điện thoại có thể điền tay hoặc dùng lại từ lịch sử.
 2. Nhập sản phẩm thủ công, dán link Điện Máy Xanh hoặc Thế Giới Di Động, hoặc nhập tệp XLSX, XLS, CSV. Khi nhập tệp, chọn lại dòng tiêu đề, cột và kiểm tra các dòng trước khi thêm. Không có sản phẩm hoặc giá bán cố định.
-3. Chọn khu vực và kiểm tra lại mã hàng, phiên bản, giá bán, chương trình khuyến mãi. Nguồn có thể từ chối tra cứu hoặc trả về khu vực khác. Khi đó mở trang sản phẩm, sao chép phần giá, dùng **Đọc giá đã dán** hoặc nhập tay. Trên Chrome và Edge máy tính có thể dùng tiện ích tuỳ chọn trong mục **Dán link**. Tiện ích đọc khu vực hiển thị trên trang bán hàng trong trình duyệt.
+3. Mở **Dán link**, chọn tỉnh và dán đường dẫn sản phẩm. Ứng dụng ưu tiên thông tin sản phẩm theo tỉnh từ cửa hàng trong link, sau đó mới thử đọc trang sản phẩm. Khi có nhiều màu, có thể đổi màu để tra lại giá, mã và ảnh. Kiểm tra phiên bản và điều kiện bán trước khi thêm.
+   - Nếu nguồn chậm hoặc không phản hồi, có thể xuất hiện thẻ riêng cho cùng đường dẫn mẫu hàng ở chuỗi còn lại. Với đường dẫn có mã hàng, mã của gợi ý phải trùng. Đối với link không có mã, hãy kiểm tra lại dung lượng và màu mặc định. Chỉ khi chọn **Dùng giá** ứng dụng mới chuyển sang link và giá của chuỗi đó.
+   - Với giá ẩn, thiếu dữ liệu, khác mã hàng, khác khu vực hoặc chương trình không xác định, kiểm tra tại trang nguồn rồi nhập giá hoặc chọn **Đọc giá đã dán**. Tiện ích tuỳ chọn dành cho Chrome và Edge trên máy tính có thể đọc trang đang hiển thị theo khu vực đã chọn trên trang bán hàng.
 4. Chỉnh số lượng, chiết khấu theo phần trăm, số tiền giảm hoặc giá bán sau giảm. Công thức mặc định là `SL * GIA_GIAM`, tổng là `TONG_DONG`. Chiết khấu toàn đơn áp dụng trước VAT cộng thêm. Xem trước rồi chọn PDF, Word hoặc Excel.
 5. Trong **Thiết lập**, chọn mẫu có ảnh hoặc mẫu gọn, sửa nhân viên, điện thoại, chữ ký, tiêu đề và điều khoản. Chữ ký là ảnh minh hoạ trên chứng từ, không có chức năng ký số.
 

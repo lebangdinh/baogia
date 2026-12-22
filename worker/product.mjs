@@ -102,12 +102,12 @@ async function limitedHTML(response){
  }
  return html+decoder.decode()
 }
-async function readProduct(start,province,reason={}){
+async function readProductPage(start,province,reason={}){
  const chosen=Object.hasOwn(Retail.regions,province)&&Retail.regions[province];
  const prefix=Retail.host(start)==="dienmayxanh.com"?"dmx":"tgdd";
  const locationHeaders=chosen?{Cookie:prefix+"_provinceId="+province+"; "+prefix+"_provinceName="+encodeURIComponent(chosen)}:{};
  let u=start;
- const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),17000);
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),7500);
  try{
   for(let count=0;count<4;count++){
    const res=await fetch(u.href,{redirect:"manual",signal:controller.signal,headers:{...locationHeaders,"Accept":"text/html","Accept-Language":"vi-VN,vi;q=0.9"}});
@@ -135,4 +135,85 @@ async function readProduct(start,province,reason={}){
   }
   return null
  }finally{clearTimeout(timeout)}
+}
+
+// The same public catalogue used by the product pages. Never send customer data or browser cookies.
+function catalogQuery(u,province){
+ const mobile=Retail.host(u)==="thegioididong.com";
+ const api=new URL(mobile?"https://api.thegioididong.com/gw/bus-tgdd-tmdt/api/Product/GetProductDetail":"https://api.dienmayxanh.com/gw/bus-dmx-tmdt/api/Product/GetProductDetail");
+ const code=u.searchParams.get("code")||u.searchParams.get("sku");
+ if(code){api.searchParams.set("productCode",code);api.searchParams.set("modelCode","0")}
+ else api.searchParams.set("url",u.pathname.slice(1));
+ api.searchParams.set("provinceId",province);
+ return {api,headers:{Accept:"application/json",siteid:mobile?"1":"2",provinceid:String(province),os:mobile?"WebTGDD":"WebDMX","Accept-Language":"vi-VN,vi;q=0.9"}}
+}
+function parseCatalog(json,u,province){
+ const data=json?.data;
+ if(json?.code!==0||!data||!Object.hasOwn(Retail.regions,province))return null;
+ const name=goodName(data.name),sku=String(data.productCode||"");
+ const code=u.searchParams.get("code")||u.searchParams.get("sku");
+ const cleanPath=v=>typeof v==="string"?v.split(/[?#]/)[0].replace(/^\/|\/$/g,"").toLowerCase():"";
+ const path=cleanPath(u.pathname);
+ if(!name||!sku||!/^[\w.-]{1,48}$/.test(sku)||data.redirectUrl)return null;
+ if(![data.url,data.urlByIdRef].some(v=>cleanPath(v)===path))return null;
+ const mismatch=!!(code&&sku!==code);
+ const wrongRegion=[data.provinceId,json.provinceId].some(id=>id!=null&&String(id)!==String(province));
+ const colorGroup=(Array.isArray(data.filter)?data.filter:[]).find(f=>/màu sắc|^màu\b|color/i.test(f?.label));
+ const variants=[],map=Array.isArray(data.lstUrlMapProductCode)?data.lstUrlMapProductCode:[];
+ let color="";
+ for(const c of (Array.isArray(colorGroup?.values)?colorGroup.values:[]).slice(0,32)){
+  const label=String(c?.name||"").trim();
+  if(!label||label.length>50||!Array.isArray(c.productCodes))continue;
+  const codes=c.productCodes.map(String);
+  if(codes.includes(sku))color=label;
+  const matches=map.filter(v=>cleanPath(v?.url)===path&&codes.includes(String(v?.productCode)));
+  if(matches.length===1&&/^[\w-]{1,48}$/.test(matches[0].productCode))variants.push({name:label,code:String(matches[0].productCode)})
+ }
+ const prices=Array.isArray(data.productPrices)?data.productPrices:[];
+ const offers=prices.filter(p=>p&&(!p.productPEId||[sku,String(data.productPEId||"")].includes(String(p.productPEId))));
+ const viable=offers.filter(p=>p.isCanBuy===true&&amount(p.price)&&!p.isSpecialPolicy&&(!p.provinceId||String(p.provinceId)===String(province)));
+ const standard=viable.filter(p=>p.saleProgramTypeId===0&&p.scenario===0);
+ const options=standard.length?standard:viable;
+ const ambiguous=new Set(options.map(p=>String(p.price)+"|"+p.sysPrice)).size>1;
+ const soldOut=!!offers.length&&offers.every(p=>p.isCanBuy===false);
+ const best=options[0];
+ const unavailable=data.hiddenPrice||mismatch||wrongRegion||soldOut||!best||ambiguous;
+ const sale=unavailable?null:amount(best.price);
+ const price=sale?Math.max(sale,best.isHideSysPrice?0:amount(best.sysPrice)||0):null;
+ const image=!mismatch&&/^https:\/\/(?:cdn|cdnv2)\.tgdd\.vn\//i.test(data.avatar||"")?data.avatar:"";
+ return {name,color,image,sku,variants,variant:!!code,mismatched:mismatch,wrongRegion,region:wrongRegion?"":Retail.regions[province],province:String(province),
+  source:u.href,price,sale,soldOut,ambiguous,inconsistent:!ambiguous&&offers.length>1,online:!!(best?.isOnline||data.isOnlineOnly),storeOnly:!!data.isOnlyAtStore,
+  via:"catalog",checkedAt:Date.now()}
+}
+async function readCatalog(u,province,reason){
+ const {api,headers}=catalogQuery(u,province);
+ const ctl=new AbortController(),timeout=setTimeout(()=>ctl.abort(),11000);
+ try{
+  const res=await fetch(api.href,{method:"GET",redirect:"error",signal:ctl.signal,headers});
+  reason.catalog=res.status;
+  if(!res.ok||!res.headers.get("content-type")?.toLowerCase().includes("application/json")){
+   await res.body?.cancel();return null
+  }
+  return parseCatalog(JSON.parse(await limitedHTML(res)),u,province)
+ }catch{reason.catalog??=0;return null}
+ finally{clearTimeout(timeout)}
+}
+async function readProduct(start,province,reason={}){
+ if(province&&!Object.hasOwn(Retail.regions,province))return null;
+ const params=start.searchParams;
+ const mixed=params.has("code")&&params.has("sku")&&params.get("sku")!==params.get("code");
+ const unconfirmed=mixed||(!params.has("code")&&!params.has("sku")&&["color","variant","pid","productId"].some(k=>params.has(k)));
+ if(province&&!unconfirmed){
+  const item=await readCatalog(start,province,reason);
+  if(item)return item
+ }
+ try{
+  const item=await readProductPage(start,province,reason);
+  if(!item)return null;
+  const code=params.get("code")||params.get("sku");
+  if(unconfirmed||(code&&item.sku!==code)){
+   item.price=item.sale=null;item.image="";item.mismatched=true
+  }
+  return {...item,via:"page",checkedAt:Date.now()}
+ }catch{return null}
 }

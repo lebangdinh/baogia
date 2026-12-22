@@ -412,3 +412,21 @@ html,body{margin:0;background:#f4f7fc}html{font-size:100%}body{min-height:100vh}
  #bg351 #bg-report img.itemImg{width:46px;margin-right:3px}
  #bg351 .pictureControls .choosePic{min-height:42px}
 }
+#bg351 #bg-comparison{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;background:white;border:1px solid #c6daef;border-left:3px solid #2168bf;border-radius:12px;padding:15px;overflow-wrap:anywhere}
+#bg351 #bg-otherLabel{font-size:.94rem;color:#163f76}
+#bg351 #bg-otherName{margin:4px 0 0;font-size:.9rem;color:#3b526d}
+#bg351 #bg-comparison :is(.otherTools,.otherPrice){display:flex;align-items:center;gap:7px 12px;flex-wrap:wrap}
+#bg351 #bg-comparison .otherTools{justify-content:space-between}
+#bg351 #bg-otherAmount{font-size:1.14rem;color:#0b559a}
+#bg351 #bg-otherOld{font-size:.88rem;color:#586b7e}
+#bg351 .openRetail{font-weight:600;color:#085aac;font-size:.89rem;text-decoration:none}
+#bg351 .openRetail:hover{text-decoration:underline}
+#bg351 #bg-variantWrap{display:grid;grid-template-columns:auto minmax(0,195px);gap:12px;align-items:center;justify-content:start}
+#bg351 #bg-otherExplain,#bg351 #bg-sourceInfo{line-height:1.6}
+@container products (max-width:495px){
+ #bg351 #bg-comparison{padding:12px}
+ #bg351 #bg-chooseOther{width:100%;white-space:normal;line-height:1.4}
+ #bg351 #bg-variantWrap{grid-template-columns:minmax(0,1fr);gap:5px}
+ #bg351 #bg-comparison .openRetail{padding:5px 0}
+ #bg351 #bg-comparison .otherPrice small{width:100%}
+}

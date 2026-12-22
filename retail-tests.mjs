@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 const context={URL,TextDecoder,AbortController,Response,Request,Blob,atob,DecompressionStream,clearTimeout,setTimeout};
 const code=['src/retail.js','worker/product.mjs'].map(s=>fs.readFileSync(s,'utf8')).join('\n');
-const {Retail:R,parser,readProduct}=vm.runInNewContext(code+'\n;({Retail,parser,readProduct})',context);
+const {Retail:R,parser,readProduct,parseCatalog,catalogQuery}=vm.runInNewContext(code+'\n;({Retail,parser,readProduct,parseCatalog,catalogQuery})',context);
 const url='https://www.dienmayxanh.com/tivi/may-thu?code=00123';
 const u=R.productURL(url+'&utm_source=shop#share');
 assert.equal(u.href,url);
@@ -30,7 +30,8 @@ let calls=0;
 context.fetch=async link=>{calls++;assert.equal(link,url);return Response.redirect('https://example.org/tivi/may-thu',302)};
 assert.equal(await readProduct(u),null);assert.equal(calls,1);
 context.fetch=async link=>new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8'}});
-assert.equal((await readProduct(u)).price,a.price);
+assert.equal((await readProduct(new URL(url.split("?")[0]))).price,a.price);
+assert.equal((await readProduct(u)).price,null,"a variant URL must have a matching SKU, even in HTML fallback");
 context.fetch=async link=>new Response('',{status:403});
 assert.equal(await readProduct(u),null);
 console.log('OK: links, price pairs, regions, SKU variants, missing prices and redirects');
@@ -41,3 +42,53 @@ if(process.argv[2]){
   console.log(r.name,r.color,r.sku,r.price,r.sale,r.image)
  }
 }
+const province="1020";
+const regular={productPEId:"00123",saleProgramTypeId:0,scenario:0,price:1990000,sysPrice:2490000,isCanBuy:true};
+const fixture={name:"Sản phẩm thử",productCode:"00123",url:"tivi/may-thu",productPrices:[regular],avatar:"https://cdn.tgdd.vn/Products/demo.jpg",
+ filter:[{label:"Màu sắc master",values:[{name:"Xanh",productCodes:["00123"]},{name:"Đỏ",productCodes:["00124"]},{name:"Bạc",productCodes:["00999"]}]}],
+ lstUrlMapProductCode:[{productCode:"00123",url:"tivi/may-thu"},{productCode:"00124",url:"tivi/may-thu"},{productCode:"00999",url:"tivi/may-thu-khac"}]};
+const fromCatalog=(overrides={})=>parseCatalog({code:0,data:{...fixture,...overrides}},u,province);
+const c=fromCatalog();
+assert.equal(c.price,a.price);assert.equal(c.sale,a.sale);assert.equal(c.region,"Đà Nẵng");assert.equal(c.color,"Xanh");assert.equal(c.variants.length,2);
+assert.equal(c.sku,"00123");assert.equal(fromCatalog({provinceId:1000}).sale,null);
+assert.equal(fromCatalog({productCode:"00999"}).sale,null);
+assert.equal(fromCatalog({url:"tivi/san-pham-khac"}),null);
+assert.equal(fromCatalog({hiddenPrice:true}).sale,null);
+assert.equal(fromCatalog({productPrices:[{...regular,isCanBuy:false}]}).soldOut,true);
+assert.equal(fromCatalog({productPrices:[{...regular,productPEId:"00888"}]}).sale,null);
+assert.equal(fromCatalog({productPrices:[{...regular,isSpecialPolicy:true}]}).sale,null);
+assert.equal(fromCatalog({productPrices:[regular,{...regular,price:100}]}).sale,null);
+assert.equal(fromCatalog({productPrices:[regular,{...regular,price:100,isSpecialPolicy:true}]}).sale,regular.price);
+assert.equal(fromCatalog({avatar:"https://example.org/other.jpg"}).image,"");
+const query=catalogQuery(u,province);
+assert.equal(query.api.hostname,"api.dienmayxanh.com");assert.equal(query.api.searchParams.get("productCode"),"00123");assert.equal(query.api.searchParams.get("provinceId"),province);assert.equal(query.headers.provinceid,province);
+const simple=catalogQuery(new URL("https://www.thegioididong.com/dtdd/may-thu"),"1000");
+assert.equal(simple.api.hostname,"api.thegioididong.com");assert.equal(simple.api.searchParams.get("url"),"dtdd/may-thu");
+assert.equal(await readProduct(u,"0000"),null);
+context.fetch=async(link,init)=>{assert.equal(link,query.api.href);assert.equal(init.headers.siteid,"2");return Response.json({code:0,data:fixture})};
+assert.equal((await readProduct(u,province)).sale,regular.price);
+context.fetch=async link=>link===query.api.href?new Response(null,{status:503}):new Response(html+json(product("00123",regular.price,"Xanh")),{headers:{"Content-Type":"text/html"}});
+assert.equal((await readProduct(u,province)).via,"page");
+assert.equal((await readProduct(u,province)).price,2490000);
+assert.equal((await readProduct(u,"1000")).sale,null);
+console.log("OK: public catalogue, regional and SKU checks, colors, special offers, unavailable stock, fallback");
+const lookups=vm.runInContext('\n'+fs.readFileSync("src/link-panel.js","utf8")+'\n;({otherMarket,acceptableOther,lookupMarkets})',context);
+const phone=new URL('https://www.thegioididong.com/dtdd/may-thu?code=00123');
+const secondary=lookups.otherMarket(phone);
+assert.equal(secondary.href,'https://www.dienmayxanh.com/dien-thoai/may-thu?code=00123');
+const ref={...c,source:secondary.href};
+assert(lookups.acceptableOther(phone,ref,province));
+for(const invalid of [{province:"1019"},{region:"Hà Nội"},{sku:"00222"},{source:url},{via:"page"},{soldOut:true},{ambiguous:true},{sale:null},{mismatched:true}])
+ assert(!lookups.acceptableOther(phone,{...ref,...invalid},province));
+assert.equal(lookups.otherMarket(new URL("https://www.thegioididong.com/dtdd/may-thu?color=2")),null);
+let offered=0;
+const signal=new AbortController().signal;
+const alternative=()=>offered++;
+assert.equal(await lookups.lookupMarkets(phone,province,signal,alternative,async target=>target===phone?c:ref),c);
+assert.equal(offered,0);
+assert.equal(await lookups.lookupMarkets(phone,province,signal,alternative,async target=>target===phone?null:ref),null);
+assert.equal(offered,1);
+const aborter=new AbortController();
+await lookups.lookupMarkets(phone,province,aborter.signal,alternative,async target=>{if(target===phone){aborter.abort();return null}return ref});
+assert.equal(offered,1);
+console.log("OK: separate optional second retailer, no automatic substitution, cancellation");
