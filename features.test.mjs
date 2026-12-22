@@ -17,6 +17,9 @@ env.fetch=async(_,request)=>{
 const {columnPlan,readMapped,SyncKit}=vm.runInNewContext(js("src/tools.js")+"\n"+js("src/sync.js")+"\n;({columnPlan,readMapped,SyncKit})",env);
 const data=[["Bảng giá"],["Giá sau giảm","Tên hàng hoá","Giá bán lẻ","SL"],["250000","Hàng thử","300000","2"]];
 const plan=columnPlan(data);
+const newFields=[["Tên sản phẩm","Giá sau khuyến mãi (₫)","SL","Giá niêm yết (₫)"],["Hàng thử","250000","2","300000"]];
+const mapped=columnPlan(newFields);
+assert.equal(readMapped(newFields,mapped.header,mapped.cols),"Hàng thử\t2\t300000\t250000");
 assert.equal(readMapped(data,plan.header,plan.cols),"Hàng thử\t2\t300000\t250000");
 const code=await SyncKit.create(),source=await SyncKit.connect(code),peer=await SyncKit.connect(code),other=await SyncKit.connect(await SyncKit.create());
 const uid=await source.put({when:1000,snapshot:{client:"Khách minh hoạ",items:[]}});

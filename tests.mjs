@@ -6,6 +6,11 @@ const {defaults,output,word,workbook,pdf,readRows}=vm.runInNewContext(source.rep
 const p={name:"Máy thử nghiệm",qty:2,price:"1.500.000",mode:"pct",disc:"10"};
 const q={name:"Loa & phụ kiện",qty:1,price:400000,mode:"amt",disc:25000};
 const base={...defaults,issued:"2026-12-22",client:"Khách thử",items:[p,q],order:"5",orderType:"pct",taxMode:"included",vat:"8"};
+const bulk={type:"bulk",min:"2",mode:"pct",value:"10"};
+const combo={type:"combo",partner:"b",mode:"amt",value:"50000"};
+const special={type:"custom",title:"Thành viên & đối tác",mode:"pct",value:"2,5"};
+const unit={name:"Thiết bị thử",price:"1.000.000",mode:"sale",disc:"900000",qty:"2",promos:[bulk,combo]};
+const partner={name:"Phụ kiện thử",price:"200000",mode:"pct",disc:"",qty:"1",rowKey:"b"};
 const cases=[
  ["base",{},2921250],
  ["extra",{taxMode:"extra"},3154950],
@@ -15,6 +20,13 @@ const cases=[
  ["many",{items:Array.from({length:72},(_,i)=>({...p,name:'Thiết bị số '+(i+1)}))},184680000],
  ["paste",{order:0,items:readRows("STT\tTên hàng\tSL\tGiá bán lẻ\tGiá đã giảm\n1\tSản phẩm thử\t4\t1.200.000\t950.000")},3800000],
  ["fraction",{items:[{...p,disc:"2,5"}],order:0},2925000],
+ ["offers",{items:[unit,partner]},1634000],
+ ["bulkOff",{items:[{...unit,qty:1}],order:0},900000],
+ ["comboOff",{items:[unit],order:0},1620000],
+ ["ordered",{items:[{...unit,promos:[combo,bulk,special]},partner],order:0},1691750],
+ ["promoVAT",{items:[unit,partner],taxMode:"extra"},1764720],
+ ["promoCustom",{items:[unit,partner],lineFormula:"(GIA_LE-GIAM)*SL+500",order:0},1721000],
+ ["zeroSale",{items:[{...unit,disc:"0",promos:[]}],order:0},0],
  ["zero",{items:[{...p,disc:"100"}],order:0},0]
 ];
 for(let [name,edits,expected] of cases){
@@ -27,15 +39,31 @@ for(let [name,edits,expected] of cases){
  }
  console.log(name,d.total);
 }
+const promoBill=output({...base,items:[unit,partner]});
+assert.equal(promoBill.rows[0].sale,760000);
+assert.equal(promoBill.rows[0].cut,240000);
+assert.equal(promoBill.extraCut,280000);
+assert.equal(promoBill.heads[3],"Giá niêm yết");assert.equal(promoBill.heads[4],"Giá sau khuyến mãi");
+assert.match(promoBill.promoNotes.join(" "),/Mua nhiều giảm nhiều/);
+assert.match(promoBill.promoNotes.join(" "),/Combo cùng Phụ kiện thử/);
+assert.match(promoBill.rows[0].saleF,/IF\(D16>=2/);
+assert.match(promoBill.rows[0].saleF,/D17>0/);
+assert.equal(output({...base,items:[{...unit,qty:"1"}]}).promoNotes.length,0);
+assert.equal(output({...base,items:[{...unit,promos:[{...combo,partner:""}]}],order:0}).total,1700000);
 const invalid=[
+ ...[{...bulk,min:1},{...bulk,value:"10.000 ₫"},{...combo,value:"5%"},{...bulk,min:2.5},{...bulk,value:"105"},{...bulk,value:"-1"},{...combo,partner:"",value:"950000"},null].map(rule=>({items:[{...unit,promos:[rule]}]})),
  {items:[]},{expiry:"2026-12-21"},{issued:""},{lineFormula:"SL / 0"},{totalFormula:"ABC"},{totalFormula:"-1"},{totalFormula:"TONG_DONG+("},{lineFormula:"1 2"},{order:101},{order:"3.333"},{orderType:"amt",order:"9000000"},{vat:-1},{vat:"101"},
- ...[{name:""},{price:""},{qty:0},{qty:"1,5"},{price:-1},{disc:"120"},{disc:"-5"},{mode:"amt",disc:"1.900.000"},{mode:"sale",disc:""},{mode:"sale",disc:"1.800.000"}].map(edit=>({items:[{...p,...edit}]}))
+ ...[{name:""},{price:""},{qty:0},{qty:"1,5"},{price:-1},{disc:"120"},{disc:"-5"},{mode:"amt",disc:"1.900.000"},{mode:"sale",disc:""},{mode:"sale",disc:"10%"},{mode:"sale",disc:"1.800.000"}].map(edit=>({items:[{...p,...edit}]}))
 ];
 for(const change of invalid) assert.throws(()=>output({...base,...change}),JSON.stringify(change));
 console.log('OK:',cases.length,'valid x 3 exports,',invalid.length,'invalid');
 
 const {historyRecord,historySearch,cloneQuote}=vm.runInNewContext(source.replace("\nlogic();","\nreturn {historyRecord,historySearch,cloneQuote};"),{atob,unescape,encodeURIComponent,structuredClone});
 const first={...base,code:"BG-0001",client:"Đặng Minh Ánh",phone:"090 111 22 33",company:"Công ty Đà Nẵng",expiry:"2027-01-01"};
+const copy=historyRecord({...first,items:[unit,partner]},1634000);
+const twin=cloneQuote(copy.snapshot,first,[]);
+assert.equal(output(twin).total,1634000);
+twin.items[0].promos[0].value="50";assert.equal(output(copy.snapshot).total,1634000);
 const saved=historyRecord(first,2921250,10);
 const second=historyRecord({...first,client:"Vũ Thị Hoa",company:"ABC",code:"BG-0002",phone:"",order:"15"},2613750,20);
 const history=[saved,second];

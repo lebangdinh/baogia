@@ -10,7 +10,11 @@
    - Trên điện thoại, chạm biểu tượng mắt xích dưới màn hình để dán link. Chạm **Tổng tiền** để chỉnh chiết khấu, VAT và xuất tệp.
    - Nếu nguồn chậm hoặc không phản hồi, có thể xuất hiện thẻ riêng cho cùng đường dẫn mẫu hàng ở chuỗi còn lại. Với đường dẫn có mã hàng, mã của gợi ý phải trùng. Đối với link không có mã, hãy kiểm tra lại dung lượng và màu mặc định. Chỉ khi chọn **Dùng giá** ứng dụng mới chuyển sang link và giá của chuỗi đó.
    - Với giá ẩn, thiếu dữ liệu, khác mã hàng, khác khu vực hoặc chương trình không xác định, kiểm tra tại trang nguồn rồi nhập giá hoặc chọn **Đọc giá đã dán**. Với Điện Máy Xanh và Thế Giới Di Động, tiện ích tuỳ chọn dành cho Chrome và Edge trên máy tính có thể đọc trang đang hiển thị theo khu vực đã chọn trên trang bán hàng.
-4. Chỉnh số lượng, chiết khấu theo phần trăm, số tiền giảm hoặc giá bán sau giảm. Công thức mặc định là `SL * GIA_GIAM`, tổng là `TONG_DONG`. Chiết khấu toàn đơn áp dụng trước VAT cộng thêm. Xem trước rồi chọn PDF, Word hoặc Excel.
+4. Nhập **Giá niêm yết** và **Giá sau khuyến mãi** cho một sản phẩm. Để trống ô thứ hai để dùng giá niêm yết. Nhập 0 để tặng miễn phí.
+   - Bấm **+ Khuyến mãi khác** dưới sản phẩm rồi chọn loại và mức giảm theo % hoặc ₫ cho mỗi sản phẩm. Bấm dấu × để gỡ từng ưu đãi.
+   - **Mua nhiều giảm nhiều** chỉ áp dụng khi số lượng của dòng đạt mức tối thiểu. **Combo** có thể áp dụng thủ công hoặc gắn với một dòng hàng khác. Khi chọn dòng mua kèm, ưu đãi áp dụng cho mọi sản phẩm của dòng đang chỉnh nếu có món mua kèm trong báo giá. **Khác** cho phép đặt tên riêng.
+   - Các ưu đãi đủ điều kiện được tính lần lượt từ trên xuống trên số tiền còn lại, làm tròn đến đồng sau mỗi bước. Ví dụ, giá 900.000 ₫ giảm 10% rồi giảm tiếp 50.000 ₫ còn 760.000 ₫/sản phẩm.
+   - Công thức mặc định là `SL * GIA_GIAM`, tổng là `TONG_DONG`. `GIA_GIAM` là đơn giá cuối sau ưu đãi, `GIAM` là chênh lệch với giá niêm yết. Chiết khấu toàn đơn áp dụng trước VAT cộng thêm. Bản xem trước và PDF, Word, Excel có chi tiết các ưu đãi đã áp dụng. Nếu cần đổi điều kiện, hãy sửa trên web và xuất lại để cập nhật phần diễn giải.
 5. Trong **Thiết lập**, chọn mẫu có ảnh hoặc mẫu gọn, sửa nhân viên, điện thoại, chữ ký, tiêu đề và điều khoản. Chữ ký là ảnh minh hoạ trên chứng từ, không có chức năng ký số.
 
 ## Lịch sử và quyền riêng tư

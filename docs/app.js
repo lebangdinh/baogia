@@ -17,6 +17,7 @@ function pricing(){
  const text=s=>String(s??"").normalize("NFC").trim(),present=(t,x)=>text(x)?t+" "+text(x):"";
  function valid(v,m){if(!v)throw Error(m)}
  function val(v,percent=false){
+  valid(percent?!/(?:₫|đ|VND)$/i.test(text(v)):!text(v).endsWith("%"),percent?"Nhập tỷ lệ phần trăm hoặc đổi đơn vị sang ₫.":"Ô này cần số tiền bằng đồng. Chọn % trong phần khuyến mãi để giảm theo tỷ lệ.");
   let s=text(v).replace(/\s*(?:₫|đ|VND|%)$/i,"").trim();
   if(percent){valid(/^\d{1,3}([.,]\d{1,2})?$/.test(s)&&Number(s.replace(",","."))<=100,"Tỷ lệ phải từ 0 đến 100%, tối đa 2 số lẻ.");return Number(s.replace(",","."))}
   valid(/^(\d+|\d{1,3}([., ]\d{3})+)$/.test(s),"Nhập số nguyên không âm, ví dụ 1.250.000.");
@@ -25,32 +26,75 @@ function pricing(){
  function checked(n){valid(Number.isSafeInteger(n)&&n>=0&&n<=999999999999999,"Kết quả nằm ngoài khoảng tiền cho phép.");return n}
  function reduced(amount,mode,input){
   let k=val(input||"0",mode==="pct");
-  valid(mode==="pct"||k<=amount,"Khoản giảm hoặc giá sau giảm vượt quá giá gốc.");
+  valid(mode==="pct"||k<=amount,mode==="sale"?"Giá sau khuyến mãi không được cao hơn giá niêm yết.":"Khoản giảm vượt quá số tiền hiện tại.");
   let net=mode==="pct"?Number((BigInt(amount)*BigInt(10000-Math.round(k*100))+5000n)/10000n):mode==="sale"?k:amount-k;
   return {net,k,cut:amount-net}
  }
- function item(p,f,row=16){
+ // Promotions are per unit, in display order. Rates round after each step.
+ function promotions(p,qty,base,baseF,row,items){
+  let sale=base,saleF=baseF;
+  const offers=[],rules=p.promos??[];
+  valid(Array.isArray(rules),"Kiểm tra danh sách khuyến mãi.");
+  for(const rule of rules){
+   valid(rule&&["bulk","combo","custom"].includes(rule.type)&&["pct","amt"].includes(rule.mode),"Kiểm tra loại khuyến mãi.");
+   const pct=rule.mode==="pct",rate=val(rule.value||"0",pct);
+   const title=text(rule.title).replace(/\s+/g," ");
+   valid(title.length<=64,"Tên khuyến mãi tối đa 64 ký tự.");
+   let condition="",label=title||"Khuyến mãi khác",why="";
+   if(rule.type==="bulk"){
+    valid(/^\d{1,6}$/.test(text(rule.min))&&Number(rule.min)>=2,"Mua nhiều giảm nhiều cần số lượng tối thiểu từ 2 đến 999.999.");
+    const min=Number(rule.min);
+    condition="D"+row+">="+min;
+    label="Mua nhiều giảm nhiều (từ "+fmt(min)+" sản phẩm)";
+    if(qty<min)why="Mua thêm "+fmt(min-qty)+" sản phẩm để áp dụng";
+   }else if(rule.type==="combo"){
+    label="Combo";
+    if(rule.partner){
+     const match=items.findIndex(q=>q!==p&&q.rowKey===rule.partner&&text(q.name));
+     if(match<0){why="Thiếu sản phẩm mua kèm";condition="FALSE()"}
+     else{
+      const n=match+16;
+      condition='AND(D'+n+'>0,C'+n+'<>"")';
+      label+=" cùng "+text(items[match].name).replace(/\s+/g," ");
+     }
+    }
+   }
+   if(!rate){offers.push({label,why:"Nhập mức giảm để áp dụng",cut:0});continue}
+   const before=sale;
+   if(!why){
+    valid(pct||rate<=sale,"Mức giảm thêm vượt quá đơn giá còn lại ("+cash(sale)+").");
+    sale=reduced(sale,rule.mode,rule.value).net;
+   }
+   const x=pct?Math.round(rate*100):rate,amountF=condition?"IF("+condition+","+x+",0)":String(x);
+   const prev=saleF||String(base);
+   saleF=pct?"ROUND(("+prev+")*(10000-"+amountF+")/10000,0)":"("+prev+"-"+amountF+")";
+   offers.push({label,why,cut:before-sale,net:sale,discount:pct?fmt(rate)+"%":cash(rate)});
+  }
+  return {sale,saleF,offers}
+ }
+ function item(p,f,row=16,items=[p]){
   const name=text(p.name).replace(/[\r\n\t]+/g," ");
   valid(name,"Nhập tên sản phẩm.");
-  valid(text(p.price),"Nhập giá bán lẻ.");
+  valid(text(p.price),"Nhập giá niêm yết.");
   valid(/^\d+$/.test(text(p.qty)),"Số lượng phải là số nguyên dương.");
   const qty=val(p.qty),price=val(p.price);
   valid(name&&name.length<=200,"Nhập tên sản phẩm, tối đa 200 ký tự.");
   valid(qty>=1&&qty<=999999,"Số lượng phải là số nguyên từ 1 đến 999.999.");
-  valid(p.mode!=="sale"||text(p.disc)!=="","Nhập giá sau giảm.");
-  let {net:sale,k,cut}=reduced(price,p.mode,p.disc);
+  valid(p.mode!=="sale"||text(p.disc)!=="","Nhập giá sau khuyến mãi.");
+  const {net:initial,k}=reduced(price,p.mode,p.disc);
+  const baseF=p.mode==="pct"?"ROUND(E"+row+"*(10000-"+Math.round(k*100)+")/10000,0)":p.mode==="sale"?null:"E"+row+"-"+k;
+  const {sale,saleF,offers}=promotions(p,qty,initial,baseF,row,items),cut=price-sale;
   let calc=formula(f,{SL:qty,GIA_LE:price,GIA_GIAM:sale,GIAM:cut},{SL:"D"+row,GIA_LE:"E"+row,GIA_GIAM:"F"+row,GIAM:"(E"+row+"-F"+row+")"});
-  let saleF=p.mode==="pct"?"ROUND(E"+row+"*(10000-"+Math.round(k*100)+")/10000,0)":p.mode==="sale"?null:"E"+row+"-"+k;
-  return {name,photo:isJpeg(p.photo)?p.photo:"",qty,price,sale,saleF,cut,k,mode:p.mode,line:checked(calc.n),fx:calc.f}
+  return {name,photo:isJpeg(p.photo)?p.photo:"",qty,price,initial,offers,sale,saleF,cut,k,mode:p.mode,line:checked(calc.n),fx:calc.f}
  }
  function compute(s){
-  let rows=s.items.map((p,i)=>item(p,s.lineFormula,i+16)),gross=0,units=0,base=0,sub=0;
-  rows.forEach(p=>{gross=checked(gross+p.price*p.qty);units+=p.qty;base=checked(base+p.qty*p.sale);sub=checked(sub+p.line)});
+  let rows=s.items.map((p,i)=>item(p,s.lineFormula,i+16,s.items)),gross=0,units=0,base=0,sub=0,extraCut=0;
+  rows.forEach(p=>{gross=checked(gross+p.price*p.qty);units+=p.qty;extraCut=checked(extraCut+(p.initial-p.sale)*p.qty);base=checked(base+p.qty*p.sale);sub=checked(sub+p.line)});
   const end=15+rows.length;
   const a=rows.length?formula(s.totalFormula,{TONG_DONG:sub},{TONG_DONG:"SUM(G16:G"+end+")"}):{n:0,f:"0"};
   const {net,k,cut}=reduced(checked(a.n),s.orderType,s.order);
   const rate=val(s.vat,true),tax=s.taxMode==="extra"?Number((BigInt(net)*BigInt(Math.round(rate*100))+5000n)/10000n):0;
-  return {rows,units,gross,base,sub,rate,tax,net,discount:k,cut,calc:a.n,calcF:a.f,total:checked(net+tax),adj:a.n-base,end}
+  return {rows,units,gross,extraCut,base,sub,rate,tax,net,discount:k,cut,calc:a.n,calcF:a.f,total:checked(net+tax),adj:a.n-base,end}
  }
  function output(s){
   valid(s.items.length,"Thêm ít nhất một sản phẩm để lập báo giá.");
@@ -59,8 +103,15 @@ function pricing(){
   const info=[s.branch,present("Địa chỉ",s.address),[present("Hotline",s.hotline),present("MST",s.tax),present("Liên hệ",s.contact)].filter(Boolean).join("     ")].filter(Boolean);
   const client=[present("Kính gửi",s.client||s.company||"Quý khách"),s.client&&present("Công ty",s.company),[present("Điện thoại",s.phone),present("MST",s.ctax)].filter(Boolean).join("     "),present("Địa chỉ",s.caddr)].filter(Boolean);
   const dates=["Ngày báo giá "+date(s.issued),present("Hiệu lực đến",date(s.expiry))].filter(Boolean);
-  const heads=["STT","Tên hàng hoá","SL","Giá bán lẻ","Giá đã giảm","Thành tiền"];
+  const heads=["STT","Tên hàng hoá","SL","Giá niêm yết","Giá sau khuyến mãi","Thành tiền"];
   const lines=c.rows.map((p,i)=>[String(i+1),p.name,fmt(p.qty),fmt(p.price),fmt(p.sale),fmt(p.line)]);
+  const promoNotes=[];
+  c.rows.forEach((p,i)=>{
+   const applied=p.offers.filter(v=>!v.why&&v.cut>0);
+   if(!applied.length)return;
+   promoNotes.push("Dòng "+(i+1)+" · "+p.name+" · Giá trước ưu đãi thêm "+cash(p.initial)+"/sản phẩm");
+   for(const v of applied)promoNotes.push(v.label+" · Giảm "+v.discount+" · Còn "+cash(v.net)+"/sản phẩm");
+  });
   const orderTitle="Chiết khấu đơn hàng"+(s.orderType==="pct"?" ("+fmt(c.discount)+"%)":"");
   const totals=[];
   if(c.calc!==c.sub||s.totalFormula.trim().toUpperCase()!=="TONG_DONG")totals.push(["Cộng các dòng",c.sub],["Điều chỉnh theo công thức",c.calc-c.sub]);
@@ -79,7 +130,7 @@ function pricing(){
   const by=[text(s.agent),text(s.agentPhone)].filter(Boolean).join("  •  ");
   const sigId=signed?pics.length+2:0;
   if(signed)pics.push({i:-1,encoded:s.signature.slice(23)});
-  return {...c,compact,pics,sign,by,sigId,info,client,dates,heads,lines,totals,foot,thanks:text(s.thanks),title:text(s.title)||"BẢNG BÁO GIÁ",code:text(s.code),ext,orderType:s.orderType,orderTitle}
+  return {...c,compact,pics,sign,by,sigId,info,client,dates,heads,lines,promoNotes,totals,foot,thanks:text(s.thanks),title:text(s.title)||"BẢNG BÁO GIÁ",code:text(s.code),ext,orderType:s.orderType,orderTitle}
  }
  return {compute,output,fmt,cash,date,xml,text,val,item,valid}
 }
@@ -127,7 +178,7 @@ function office(){
   const cell=(t,w,b,align,fill,n=1,sz=19,img=0)=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${n>1?`<w:gridSpan w:val="${n}"/>`:''}<w:shd w:val="clear" w:fill="${fill}"/><w:vAlign w:val="center"/></w:tcPr>${para(t,b,align,sz,fill==='204971'?'FFFFFF':'192E49',d.compact?30:80)}${img?picture(img,400000,400000):''}</w:tc>`;
   const row=(content,head=false)=>`<w:tr><w:trPr><w:cantSplit/>${head?'<w:tblHeader/>':''}</w:trPr>${content}</w:tr>`;
   const tbl='<w:tbl><w:tblPr><w:tblW w:w="10100" w:type="dxa"/><w:tblBorders><w:bottom w:val="single" w:sz="5" w:color="A0B9CE"/><w:insideH w:val="single" w:sz="4" w:color="D9E2EC"/></w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>'+widths.map(w=>`<w:gridCol w:w="${w}"/>`).join('')+'</w:tblGrid>'+[d.heads,...d.lines].map((line,i)=>row(line.map((t,j)=>cell(t,widths[j],!i,j===1?'left':j<3?'center':'right',i?'FFFFFF':'204971',1,j>=3&&t.length>14?16:19,i&&!j?d.rows[i-1].pic:0)).join(''),!i)).join('')+d.totals.map(([t,v],i)=>{const last=i===d.totals.length-1,fill=last?'E1EFFE':'F4F8FC';return row(cell(t,8070,last,'right',fill,5)+cell(fmt(v),2030,last,'right',fill,1,fmt(v).length>14?16:20))}).join('')+'</w:tbl>';
-  const body=`<w:p><w:pPr><w:jc w:val="right"/></w:pPr>${marks}</w:p>`+d.info.map((s,i)=>para(s,i===0,'left',i===0?23:19)).join('')+para(d.title,true,'center',35,'164780',110)+para([d.code,...d.dates].filter(Boolean).join('     '),false,'center',19,'475D75',175)+d.client.map((s,i)=>para(s,i===0,'left',21,'1E344E',120)).join('')+tbl+para("Các điều khoản lưu ý",true)+d.foot.map(s=>para(s,false,'left',19)).join('')+para(d.thanks,true,'center',20,'164780')+(d.sign?para(d.sign,true,'right',19)+(d.sigId?picture(d.sigId,1260000,504000,'right'):'')+para(d.by,true,'right',20):'');
+  const body=`<w:p><w:pPr><w:jc w:val="right"/></w:pPr>${marks}</w:p>`+d.info.map((s,i)=>para(s,i===0,'left',i===0?23:19)).join('')+para(d.title,true,'center',35,'164780',110)+para([d.code,...d.dates].filter(Boolean).join('     '),false,'center',19,'475D75',175)+d.client.map((s,i)=>para(s,i===0,'left',21,'1E344E',120)).join('')+tbl+(d.promoNotes.length?para("Chi tiết khuyến mãi",true)+d.promoNotes.map(s=>para(s,false,'left',19)).join(""):"")+para("Các điều khoản lưu ý",true)+d.foot.map(s=>para(s,false,'left',19)).join('')+para(d.thanks,true,'center',20,'164780')+(d.sign?para(d.sign,true,'right',19)+(d.sigId?picture(d.sigId,1260000,504000,'right'):'')+para(d.by,true,'right',20):'');
   return zip({'[Content_Types].xml':types([['word/document.xml','wordprocessingml.document.main']]),'_rels/.rels':rels([['officeDocument','word/document.xml']]),'word/_rels/document.xml.rels':imageRels('',d),...images('word',d),'word/document.xml':hdr+`<w:document xmlns:w="${ns}wordprocessingml/2006/main" xmlns:r="${r}" xmlns:wp="${ns}drawingml/2006/wordprocessingDrawing" xmlns:a="${a}" xmlns:pic="${pic}"><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="750" w:right="903" w:bottom="800" w:left="903" w:header="340" w:footer="330" w:gutter="0"/></w:sectPr></w:body></w:document>`})
  }
  function workbook(d){
@@ -145,7 +196,7 @@ function office(){
  merged(5,d.title,2,56,34);merged(6,[d.code,...d.dates].filter(Boolean).join("       "),11,96,24);
  d.client.forEach((s,i)=>merged(8+i,s,i===0?1:0,94,21));
  for(let k=8+d.client.length;k<15;k++)row(k,3,"");
- row(15,29,d.heads.map((s,j)=>cell("BCDEFG"[j]+15,s,3)).join(""));
+ row(15,34,d.heads.map((s,j)=>cell("BCDEFG"[j]+15,s,3)).join(""));
  d.rows.forEach((p,i)=>{let n=16+i;row(n,Math.max(p.pic?57:d.compact?21:25,17*Math.ceil(p.name.length/32)),[i+1,p.name,p.qty,p.price,p.sale,p.line].map((v,j)=>cell("BCDEFG"[j]+n,v,[p.pic?13:4,0,4,5,p.saleF?6:5,6][j],j===4?p.saleF:j===5?p.fx:null)).join(""))});
  let n=d.end;
  let sub=`SUM(G16:G${d.end})`,fx=d.calcF;
@@ -158,6 +209,10 @@ function office(){
   else if(t.startsWith('VAT')){f=`ROUND(${fx}*${Math.round(d.rate*100)}/10000,0)`;fx=`(${fx}+G${n})`}
   else f=fx;
   merges.push('B'+n+':F'+n);row(n,last?30:22,cell("B"+n,t,last?9:7)+cell("G"+n,v,last?10:8,f))
+ }
+ if(d.promoNotes.length){
+  merged(++n,"Chi tiết khuyến mãi",1,92,26);
+  for(const note of d.promoNotes)merged(++n,note,0,86)
  }
  n++;merged(++n,"Các điều khoản lưu ý",1,92,26);for(let z of d.foot.flatMap(s=>s.split("\n")))merged(++n,z,0,94);
  if(d.thanks)merged(++n,d.thanks,11,88,30);
@@ -242,12 +297,12 @@ function pdf(d){
  function line(row,head=false,idx=-1){
   const img=d.rows[idx]?.pic,gap=img?40:0;
   let name=split(row[1],9.4,widths[1]-14-gap);
-  let h=Math.max(img?48:d.compact?23:28,name.length*13+(d.compact?9:13));
+  let h=Math.max(head?35:0,img?48:d.compact?23:28,name.length*13+(d.compact?9:13));
   if(!head&&y+h>790){newPage();line(d.heads,true)}
   rect(36,y,523,h,head?blue:'0.973 0.982 0.995');let x=36;
   if(img)drawPhoto(img,73,y+(h-35)/2,35,35);
   for(let i=0;i<6;i++){
-   let w=widths[i],lines=i===1?name:[row[i]];
+   let w=widths[i],lines=i===1?name:head&&i===4?["Giá sau","khuyến mãi"]:[row[i]];
    lines.forEach((t,j)=>put(t,i===1?x+6+gap:i<3?x+w/2:x+w-6,y+h/2+3.5-(lines.length-1)*6.5+13*j,head?9:9.4,head||i===5,head?white:navy,i===1?'left':i<3?'center':'right',w-11-(i===1?gap:0)));x+=w
   }y+=h;rect(36,y-.6,523,.6,'0.82 0.87 0.93')
  }
@@ -257,6 +312,10 @@ function pdf(d){
   if(last)rect(36,y,523,30,'0.88 0.93 0.99');
   put(label,446,y+(last?19:16),last?11:10,last,blue,'right',399);put(fmt(v),553,y+(last?19:16),last?11:10,last,blue,'right',98);y+=last?30:24
  });
+ if(d.promoNotes.length){
+  y+=14;room(58);block("Chi tiết khuyến mãi",11,true,navy,4);
+  for(const note of d.promoNotes)block(note,9.5,false,gray,4)
+ }
  y+=15;room(50);block("Các điều khoản lưu ý",11,true,navy,4);for(let t of d.foot)block(t,9.5,false,gray,4);
  if(d.thanks){y+=10;block(d.thanks,10.5,true,blue,0,'center')}
  if(d.sign){room(d.sigId?98:55);y+=19;put(d.sign,554,y,10,true,navy,"right",510);y+=6;
@@ -466,7 +525,7 @@ function layout(){
  <section class="panel" id="bg-formbox" hidden>
  <div class="head">${part("fx","Công thức tính giá")}${btn("fclose","Đóng","x","flat")}</div>
  <label>Thành tiền mỗi dòng<input id="bg-line" maxlength="180" spellcheck="false"></label>
- <small>SL là số lượng, GIA_LE là giá bán lẻ, GIAM là số tiền giảm mỗi sản phẩm và GIA_GIAM là giá sau giảm.</small>
+ <small>SL là số lượng, GIA_LE là giá niêm yết, GIAM là tổng tiền giảm mỗi sản phẩm và GIA_GIAM là đơn giá sau tất cả khuyến mãi trên dòng.</small>
  <label>Tổng trước chiết khấu đơn hàng<input id="bg-final" maxlength="180" spellcheck="false"></label>
  <small>TONG_DONG là tổng thành tiền các dòng. Dùng +, −, *, / và dấu ngoặc. Kết quả làm tròn đến đồng.</small>
  <div class="tools">${btn("apply","Áp dụng","check","primary")}${btn("restore","Về mặc định")}</div><div role="alert" id="bg-fmsg"></div>
@@ -507,9 +566,9 @@ function layout(){
  <label id="bg-sheetbox" hidden>Trang tính<select id="bg-sheet"></select></label>
  <div id="bg-mapping" hidden><label>Dòng tiêu đề (0 nếu không có)<input type="number" min="0" step="1" id="bg-colHeader" inputmode="numeric"></label>
  <div class="pair"><label>Tên hàng<select id="bg-cName"></select></label><label>Số lượng<select id="bg-cQty"></select></label>
- <label>Giá bán lẻ<select id="bg-cPrice"></select></label><label>Giá sau giảm<select id="bg-cSale"></select></label></div></div>
- <label>Dán các cột từ Excel hoặc kiểm tra dữ liệu vừa đọc<textarea id="bg-data" rows="5" placeholder="Tên hàng    SL    Giá bán lẻ    Giá đã giảm"></textarea></label>
- <small>Các cột cách nhau bằng phím Tab. Có thể bỏ cột giá đã giảm. Chấp nhận cả cột STT ở đầu như mẫu.</small><div class="tools">${btn("insert","Thêm vào báo giá","plus","primary")}${btn("pcancel","Huỷ")}</div><div role="alert" id="bg-pmsg"></div>
+ <label>Giá niêm yết<select id="bg-cPrice"></select></label><label>Giá sau khuyến mãi<select id="bg-cSale"></select></label></div></div>
+ <label>Dán các cột từ Excel hoặc kiểm tra dữ liệu vừa đọc<textarea id="bg-data" rows="5" placeholder="Tên hàng    SL    Giá niêm yết    Giá sau khuyến mãi"></textarea></label>
+ <small>Các cột cách nhau bằng phím Tab. Có thể bỏ cột giá sau khuyến mãi. Chấp nhận cả cột STT ở đầu như mẫu.</small><div class="tools">${btn("insert","Thêm vào báo giá","plus","primary")}${btn("pcancel","Huỷ")}</div><div role="alert" id="bg-pmsg"></div>
  </div>
  <div id="bg-list"></div>
  <div class="listfoot">${btn("add","Thêm sản phẩm","plus","soft")}${btn("undo","Hoàn tác xoá",null,"flat")}</div>
@@ -563,7 +622,7 @@ function logic(){
   $("status").textContent=ok?"Đã lưu nháp trên máy":"Nháp trong phiên này";
   $("privacy").textContent=ok?(devices.on()?"Lịch sử đang đồng bộ giữa các máy đã ghép. Nháp chỉ lưu trên máy này.":"Xuất tệp sẽ tự lưu báo giá vào lịch sử trên trình duyệt này."):"Xuất file trước khi đóng trang để giữ báo giá.";
  }
- const active=p=>!!(p.photo||text(p.name)||text(p.price)||text(p.disc)||p.qty!=="1");
+ const active=p=>!!(p.photo||p.promos?.length||text(p.name)||text(p.price)||text(p.disc)||p.qty!=="1");
  const data=()=>({...s,items:s.items.filter(active)});
  const show=(id,b)=>{$(id).hidden=!b};
  function flash(msg,err=false){
@@ -686,19 +745,62 @@ function logic(){
   let lastWidth=0;
   new ResizeObserver(([entry])=>{if(lastWidth!==entry.contentRect.width){lastWidth=entry.contentRect.width;fitNames();fitCompany()}}).observe($("list"));
  }
+ // Old drafts can contain a percentage or a fixed discount. Preserve their math
+ // until the user replaces the displayed promotional price.
+ function saleField(p){
+  if(p.mode==="sale")return p.disc;
+  if(!text(p.disc))return "";
+  try{return fmt(item({...p,name:"-",qty:1,promos:[]},defaults.lineFormula).sale)}catch{return ""}
+ }
+ const option=(id,label,selected)=>`<option value="${xml(id)}"${id===selected?" selected":""}>${xml(label)}</option>`;
+ function partnerOptions(p,rule){
+  let html=option("","Áp dụng thủ công",rule.partner?"-":""),found=false;
+  s.items.forEach((other,i)=>{
+   if(other===p||!text(other.name))return;
+   const selected=!!rule.partner&&rule.partner===other.rowKey;
+   if(selected)found=true;
+   html+=option(String(i),(i+1)+". "+text(other.name),selected?String(i):"-")
+  });
+  if(rule.partner&&!found)html+=option("missing","Thiếu sản phẩm mua kèm","missing");
+  return html
+ }
+ function promoCards(p,i){
+  return (p.promos||[]).map((r,j)=>{
+   const uid=`${i+1}.${j+1}`;
+   const type=`<label class="promoType">Loại khuyến mãi<select aria-label="Loại khuyến mãi ${uid}" data-promo="type">${option("bulk","Mua nhiều giảm nhiều",r.type)}${option("combo","Combo",r.type)}${option("custom","Khác",r.type)}</select></label>`;
+   const terms=r.type==="bulk"?`<label>Mua từ (SP)<input inputmode="numeric" maxlength="6" data-promo="min" value="${xml(r.min)}" aria-label="Mua từ ${uid}"></label>`
+    :r.type==="combo"?`<label>Sản phẩm mua kèm<select data-promo="partner" aria-label="Sản phẩm mua kèm ${uid}">${partnerOptions(p,r)}</select></label>`
+    :`<label>Tên ưu đãi<input data-promo="title" maxlength="64" placeholder="Ví dụ, ưu đãi thành viên" value="${xml(r.title)}" aria-label="Tên ưu đãi ${uid}"></label>`;
+   return `<div class="promoCard" role="group" aria-label="Khuyến mãi ${j+1} cho dòng ${i+1}" data-rule="${j}">
+    ${type}${terms}
+    <div class="promoRate"><label for="bg-promo-${i}-${j}">Giảm mỗi sản phẩm</label><div class="discount">
+    <input data-promo="value" id="bg-promo-${i}-${j}" inputmode="${r.mode==="pct"?"decimal":"numeric"}" maxlength="19" placeholder="0" value="${xml(r.value)}" aria-label="Giảm mỗi sản phẩm ${uid}">
+    <select data-promo="mode" aria-label="Đơn vị giảm ${uid}">${option("pct","%",r.mode)}${option("amt","₫",r.mode)}</select></div></div>
+    <button type="button" class="flat dropPromo" data-drop-promo="${j}" aria-label="Xoá khuyến mãi ${uid}" title="Xoá khuyến mãi">${ic("x")}</button>
+    <small class="promoState" id="bg-offer-${i}-${j}"></small>
+   </div>`
+  }).join("")
+ }
+ function updateCards(i){
+  const row=$("list").querySelector('[data-index="'+i+'"]');
+  row.querySelector(".promos").innerHTML=promoCards(s.items[i],i);
+  change();return row
+ }
  function draw(){
   $("list").innerHTML=s.items.map((p,i)=>{
    const inp=(k,t,ph,max,kind="numeric")=>k==="name" ? `<label class="name">${t}<textarea rows="1" data-k="name" aria-label="${t} dòng ${i+1}" placeholder="${ph}" maxlength="200">${xml(p[k])}</textarea></label>` : `<label class="${k}">${t}<input data-k="${k}" aria-label="${t} dòng ${i+1}" value="${xml(p[k])}" placeholder="${ph}" maxlength="${max}" inputmode="${kind}"></label>`;
-   return `<div class="entry" data-index="${i}"><div class="n">${String(i+1).padStart(2,"0")}</div>${inp('name','Tên hàng hoá','Tên hoặc model',200,'text')}${inp("qty","SL","1",6)}${inp("price","Giá bán lẻ (₫)","0",19)}
-    <label class="disc">Chiết khấu / giá<div class="discount"><input data-k="disc" value="${xml(p.disc)}" aria-label="Chiết khấu hoặc giá sau giảm dòng ${i+1}" inputmode="decimal" maxlength="19" placeholder="0">${mode("mode"+i,[["pct","%"],["amt","₫"],["sale","Giá bán"]],`aria-label="Kiểu giảm dòng ${i+1}" data-k="mode"`)}</div></label>
+   return `<div class="entry" data-index="${i}"><div class="n">${String(i+1).padStart(2,"0")}</div>${inp('name','Tên hàng hoá','Tên hoặc model',200,'text')}${inp("qty","SL","1",6)}${inp("price","Giá niêm yết (₫)","0",19)}
+    <label class="disc">Giá sau khuyến mãi (₫)<input data-k="disc" value="${xml(saleField(p))}" aria-label="Giá sau khuyến mãi (₫) dòng ${i+1}" inputmode="numeric" maxlength="19" placeholder="Như niêm yết" title="Để trống để dùng giá niêm yết"></label>
     <button type="button" class="del flat" data-del="${i}" aria-label="Xoá sản phẩm ${i+1}">${ic("trash")}</button>
+    <div class="promos">${promoCards(p,i)}</div>
     <div class="pictureControls">
+    <button type="button" class="action addPromo" data-add-promo="${i}" aria-label="Khuyến mãi khác dòng ${i+1}">${ic("plus")}Khuyến mãi khác</button>
     ${isJpeg(p.photo)?`<img alt="Ảnh sản phẩm ${i+1}" src="${p.photo}">`:""}
     <label class="choosePic"><input data-img="${i}" type="file" accept="image/jpeg,image/png,image/webp">${ic("camera")} ${isJpeg(p.photo)?"Đổi ảnh":"Thêm ảnh"}</label>
     ${isJpeg(p.photo)?`<button type="button" class="flat" data-dropimg="${i}" aria-label="Xoá ảnh dòng ${i+1}">${ic("x")}</button>`:""}
     ${links.sourceLine(p)}</div><div class="line" id="bg-sub${i}"></div></div>`
   }).join("");
-  s.items.forEach((p,i)=>$("mode"+i).value=p.mode);show("undo",!!deleted);fitNames()
+  show("undo",!!deleted);fitNames()
  }
  function summarize(){
   for(let id of ["issued","expiry"]){$(id+"Text").textContent=date(s[id])||"dd/mm/yyyy";$(id+"Text").classList.toggle("empty",!s[id])}
@@ -707,14 +809,25 @@ function logic(){
   $("termsPreview").textContent=s.terms;
   let problem="";
   s.items.forEach((p,i)=>{
-   let el=$("sub"+i);el.classList.remove("bad");if(!active(p)){el.textContent="";return}
-   try{let it=item(p,s.lineFormula);el.innerHTML=`<span>Giá sau giảm <b>${cash(it.sale)}</b></span><span>Thành tiền <strong>${cash(it.line)}</strong></span>`}
+   let el=$("sub"+i);el.classList.remove("bad");if(!active(p)){el.textContent="";el.closest(".entry").querySelector(".disc input").placeholder="Như niêm yết";return}
+   const row=el.closest(".entry"),saleInput=row.querySelector('[data-k="disc"]');
+   try{saleInput.placeholder=text(p.price)?fmt(val(p.price)):"Như niêm yết"}catch{saleInput.placeholder="Như niêm yết"}
+   row.querySelectorAll(".promoState").forEach(node=>node.textContent="");
+   try{
+    let it=item(p,s.lineFormula,i+16,s.items);
+    it.offers.forEach((v,j)=>{
+     const status=$("offer-"+i+"-"+j);
+     status.classList.toggle("applied",!v.why);
+     status.textContent=v.why||"Giảm "+cash(v.cut)+"/SP · Còn "+cash(v.net)+"/SP";
+    });
+    el.innerHTML=`<span>Đơn giá cuối <b>${cash(it.sale)}</b></span><span>Thành tiền <strong>${cash(it.line)}</strong></span>`
+   }
    catch(e){el.textContent=e.message;el.classList.add("bad");problem="Kiểm tra dòng sản phẩm "+(i+1)+"."}
   });
   try{
    valid(!problem,problem);let d=compute(a);
    let line=(title,v,cl="")=>`<div class="sumline ${cl}"><span>${title}</span><b>${cash(v)}</b></div>`;
-   $("sum").innerHTML=line("Giá gốc",d.gross)+line("Giảm trên sản phẩm",d.base-d.gross,"green")+(d.adj?line("Theo công thức",d.adj):"")+line("Tạm tính",d.calc,"em")+line("Giảm toàn đơn",-d.cut||0,"green")+(s.taxMode==="extra"?line("VAT",d.tax):"");
+   $("sum").innerHTML=line("Tổng giá niêm yết",d.gross)+line("Khuyến mãi sản phẩm",d.base+d.extraCut-d.gross,"green")+(d.extraCut?line("Khuyến mãi khác",-d.extraCut,"green"):"")+(d.adj?line("Theo công thức",d.adj):"")+line("Tạm tính",d.calc,"em")+line("Giảm toàn đơn",-d.cut||0,"green")+(s.taxMode==="extra"?line("VAT",d.tax):"");
    $("units").textContent=fmt(d.units)+" SP";$("total").textContent=cash(d.total);$("taxText").textContent=(s.taxMode==="extra"?"Đã cộng ":"Giá đã gồm ")+fmt(d.rate)+"% VAT";
    $("error").textContent=!s.issued||s.expiry&&s.expiry<s.issued?"Kiểm tra ngày báo giá và hạn hiệu lực.":"";
   }catch(e){$("units").textContent="—";$("total").textContent="—";$("taxText").textContent="Chưa thể tính tổng";$("sum").innerHTML="";$("error").textContent=e.message}
@@ -876,6 +989,7 @@ function logic(){
    ${d.client.map((t,i)=>line(t,!i)).join("")}
    <table><thead><tr>${d.heads.map(t=>`<th>${t}</th>`).join("")}</tr></thead><tbody>${d.lines.map((l,i)=>`<tr>${l.map((t,j)=>`<td data-label="${d.heads[j]}">${j===1&&d.rows[i].photo?'<img class="itemImg" alt="" src="'+d.rows[i].photo+'">':''}${xml(t)}</td>`).join("")}</tr>`).join("")}</tbody></table>
    ${d.totals.map(([t,v],i)=>`<div class="totrow ${i===d.totals.length-1?"final":""}"><span>${xml(t)}</span><b>${fmt(v)}</b></div>`).join("")}
+   ${d.promoNotes.length?'<h3>Chi tiết khuyến mãi</h3>'+d.promoNotes.map(t=>line(t)).join(""):""}
    <h3>Các điều khoản lưu ý</h3>${d.foot.map(t=>line(t)).join("")}<div class="thanks">${xml(d.thanks)}</div>${d.sign?`<div class="signBlock">${xml(d.sign)}${d.sigId?'<img alt="Chữ ký" src="data:image/jpeg;base64,'+d.pics[d.sigId-2].encoded+'">':''}<b>${xml(d.by)}</b></div>`:""}`;
   $("report").classList.toggle("compact",d.compact);
  }
@@ -899,11 +1013,37 @@ function logic(){
   let el=e.target,k=el.dataset.k;
   if(k){
    let row=el.closest(".entry"),p=s.items[Number(row.dataset.index)];
-   if(k==="mode"&&el.value!==p.mode){
-    try{if(p.price&&p.disc){let it=item({...p,name:"a",qty:"1"},defaults.lineFormula);p.disc=el.value==="sale"?fmt(it.sale):el.value==="amt"?fmt(it.cut):String(it.price?Math.round(10000*it.cut/it.price)/100:0).replace(".",",")}else p.disc=el.value==="sale"?p.price:""}catch{p.disc=""}
-    row.querySelector('[data-k="disc"]').value=p.disc
+   if(k==="disc")p.mode=text(el.value)?"sale":"pct";
+   p[k]=el.value;
+   if(k==="price"&&p.mode!=="sale")row.querySelector('[data-k="disc"]').value=saleField(p);
+   if(k==="name"){
+    el.style.height="auto";el.style.height=(el.scrollHeight+2)+"px";
+    for(const select of all('[data-promo="partner"]')){
+     const other=s.items[+select.closest(".entry").dataset.index];
+     const rule=other.promos[+select.closest(".promoCard").dataset.rule];
+     select.innerHTML=partnerOptions(other,rule)
+    }
    }
-   p[k]=el.value;if(k==="name"){el.style.height="auto";el.style.height=(el.scrollHeight+2)+"px"}change()
+   change()
+  }else if(el.dataset.promo){
+   const i=+el.closest(".entry").dataset.index,j=+el.closest(".promoCard").dataset.rule;
+   const rule=s.items[i].promos[j],key=el.dataset.promo;
+   if(key==="partner"){
+    if(el.value==="missing")return;
+    if(el.value==="")delete rule.partner;
+    else{
+     const other=s.items[+el.value];
+     if(!other||other===s.items[i])return;
+     rule.partner=other.rowKey??=crypto.randomUUID()
+    }
+   }else{
+    if(key==="mode"&&rule.mode!==el.value)rule.value="";
+    rule[key]=el.value
+   }
+   if(key==="type"||key==="mode"){
+    const next=updateCards(i).querySelector('[data-rule="'+j+'"]');
+    focus(next.querySelector('[data-promo="'+(key==="mode"?"value":"type")+'"]'))
+   }else change()
   }else if(el.dataset.field){
    if(el.id==="bg-orderType"&&s.orderType!==el.value){s.order="";$("order").value=""}
    s[el.dataset.field]=el.value;
@@ -916,7 +1056,12 @@ function logic(){
  });
  root.addEventListener("focusout",e=>{
   let el=e.target,k=el.dataset.k,p=k&&s.items[+el.closest(".entry").dataset.index];
-  if((k==="price"||k==="disc"&&p?.mode!=="pct"||el.id==="bg-order"&&s.orderType==="amt")&&el.value){
+  if(el.dataset.promo==="value"&&el.value){
+   const rule=s.items[+el.closest(".entry").dataset.index].promos[+el.closest(".promoCard").dataset.rule];
+   if(rule.mode==="amt")try{rule.value=el.value=fmt(val(el.value));save()}catch{}
+   return
+  }
+  if((k==="price"||k==="disc"&&p?.mode==="sale"||el.id==="bg-order"&&s.orderType==="amt")&&el.value){
    try{el.value=fmt(val(el.value));if(p)p[k]=el.value;else s.order=el.value;save()}catch{}
   }
  });
@@ -925,6 +1070,18 @@ function logic(){
   try{
    if(el.dataset.file)return download(el.dataset.file).catch(tell);
    if(el.dataset.action||["history","returnDraft","backList","duplicate","saveQuote","savePreview","undoHistory","cancelSearch","showMore"].some(k=>"bg-"+k===el.id))return historyAction(el).catch(tell);
+   if(el.dataset.addPromo!==undefined){
+    const i=+el.dataset.addPromo,p=s.items[i];
+    (p.promos??=[]).push({type:"bulk",min:"2",mode:"pct",value:""});
+    const row=updateCards(i);
+    focus(row.querySelector(".promoCard:last-child [data-promo=type]"));return
+   }
+   if(el.dataset.dropPromo!==undefined){
+    const i=+el.closest(".entry").dataset.index,p=s.items[i];
+    p.promos.splice(+el.dataset.dropPromo,1);
+    if(!p.promos.length)delete p.promos;
+    focus(updateCards(i).querySelector(".addPromo"));return
+   }
    if(el.dataset.dropimg!==undefined){delete s.items[+el.dataset.dropimg].photo;draw();change();return}
    if(el.dataset.del!==undefined){
     let i=+el.dataset.del;deleted={i,p:s.items.splice(i,1)[0]};if(!s.items.length)s.items.push(blank());draw();change();return

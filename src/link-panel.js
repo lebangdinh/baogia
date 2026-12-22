@@ -83,7 +83,7 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
   '<div class="versionRow" hidden id="bg-options"><label id="bg-versionWrap" hidden>Phiên bản<select id="bg-version"></select></label><label id="bg-variantWrap" hidden>Màu sản phẩm<select id="bg-variant"></select></label></div>',
   '<div id="bg-checkStore" hidden>'+btn("verifyStore","So giá","search","soft")+'<small role="status" id="bg-storeResult"></small></div>',
   '<label>Tên sản phẩm từ link<textarea id="bg-productName" maxlength="200" rows="1"></textarea></label>',
-  '<div class="linkNumbers"><label>Giá bán lẻ (₫)<input id="bg-basePrice" inputmode="numeric" placeholder="Nhập giá gốc" maxlength="19"></label><label>Giá bán (₫)<input id="bg-nowPrice" inputmode="numeric" placeholder="Giá sau giảm" maxlength="19"></label><label>Số lượng<input id="bg-linkQty" inputmode="numeric" maxlength="6" value="1"></label></div>',
+  '<div class="linkNumbers"><label>Giá niêm yết (₫)<input id="bg-basePrice" inputmode="numeric" placeholder="Nhập giá niêm yết" maxlength="19"></label><label>Giá sau khuyến mãi (₫)<input id="bg-nowPrice" inputmode="numeric" placeholder="Như niêm yết" maxlength="19"></label><label>Số lượng<input id="bg-linkQty" inputmode="numeric" maxlength="6" value="1"></label></div>',
   '<details id="bg-copyPrice"><summary>Dán giá sao chép từ trang sản phẩm</summary><label>Dán tên, khu vực và giá từ trang bán hàng<textarea id="bg-priceText" rows="3"></textarea></label>'+btn("usePrice","Đọc giá đã dán","paste","soft")+'</details>',
   '<div class="linkTotal"><div><small>Thành tiền dự kiến</small><strong id="bg-linkTotal">—</strong></div>'+btn("addLink","Thêm vào báo giá","plus","primary")+'</div>',
   '<div role="alert" id="bg-linkError"></div></div>'
@@ -116,11 +116,11 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
  }
  const normalize=el=>{const v=Retail.amount(el.value);if(v)el.value=fmt(v)};
  function row(){
-  const a=Retail.amount(price.value),b=Retail.amount(sale.value);
+  const a=Retail.amount(price.value),b=/^0+$/.test(text(sale.value))?0:Retail.amount(sale.value);
   if(!source||!name.value.trim())throw Error("Cần có tên sản phẩm.");
-  if(!a||(!b&&text(sale.value)))throw Error("Kiểm tra giá sản phẩm. Nhập số tiền lớn hơn 0.");
-  if(b&&b>a)throw Error("Giá bán không được cao hơn giá bán lẻ.");
-  const q={name:text(name.value).replace(/\s+/g," "),qty:qty.value.trim(),price:fmt(a),disc:b&&a!==b?fmt(b):"",mode:b&&a!==b?"sale":"pct",source:source.href};
+  if(!a||(b==null&&text(sale.value)))throw Error("Kiểm tra giá niêm yết và giá sau khuyến mãi.");
+  if(b&&b>a)throw Error("Giá sau khuyến mãi không được cao hơn giá niêm yết.");
+  const q={name:text(name.value).replace(/\s+/g," "),qty:qty.value.trim(),price:fmt(a),disc:b!=null&&a!==b?fmt(b):"",mode:b!=null&&a!==b?"sale":"pct",source:source.href};
   if(info?.region&&!info.wrongRegion)q.region=info.region;
   if(info?.sku&&!info.mismatched){
    q.sku=info.sku;
@@ -128,7 +128,7 @@ function setupLinks({$,root,ic,btn,show,focus,fmt,cash,text,item,getFormula,xml,
     const specific=new URL(source);specific.searchParams.set("code",info.sku);q.source=specific.href
    }
   }
-  if(info?.checkedAt&&a===info.price&&(b||a)===info.sale)q.checkedAt=info.checkedAt;
+  if(info?.checkedAt&&a===info.price&&(b??a)===info.sale)q.checkedAt=info.checkedAt;
   return q
  }
  function fitProduct(){

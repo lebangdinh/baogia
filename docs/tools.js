@@ -47,7 +47,7 @@ async function sheetFile(file){
 }
 function columnPlan(table,header){
  const norm=t=>String(t||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/đ/g,"d").trim();
- const rules=[/^(ten (san pham|hang|sp|model)|san pham|hang hoa|model|name|product)/,/^(sl\b|so luong|quantity|qty)/,/^(gia ban le|gia le|don gia|gia niem yet|gia goc|gia ban\b|gia$|price|retail)/,/^(gia da giam|gia sau giam|gia khuyen mai|gia km|gia uu dai|sale|discounted)/];
+ const rules=[/^(ten (san pham|hang|sp|model)|san pham|hang hoa|model|name|product)/,/^(sl\b|so luong|quantity|qty)/,/^(gia ban le|gia le|don gia|gia niem yet|gia goc|gia ban\b|gia$|price|retail)/,/^(gia da giam|gia sau giam|gia sau khuyen mai|gia sau km|gia khuyen mai|gia km|gia uu dai|sale|discounted)/];
  if(header==null)header=table.findIndex(row=>row.some(v=>rules[0].test(norm(v))));
  const row=table[header]||[],cols=rules.map(r=>row.findIndex(v=>r.test(norm(v))));
  if(header<0){
@@ -90,7 +90,7 @@ function setupSheets({$,show,readRows}){
   const {cols}=columnPlan(table,h),row=table[h]||[],example=table[h+1]||[];
   const width=table.reduce((w,r)=>Math.max(w,r.length),0);
   keys.forEach((id,i)=>{
-   const el=$(id);el.replaceChildren(new Option(["Chọn cột","Mặc định 1","Dùng giá sau giảm","Không dùng"][i],"-1"));
+   const el=$(id);el.replaceChildren(new Option(["Chọn cột","Mặc định 1","Dùng giá sau khuyến mãi","Không dùng"][i],"-1"));
    for(let k=0;k<width;k++)el.add(new Option(XLSX.utils.encode_col(k)+" · "+String(row[k]||example[k]||"Trống").slice(0,55),k));
    el.value=String(cols[i]<width?cols[i]:-1)
   });refresh()
