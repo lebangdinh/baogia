@@ -4,18 +4,21 @@ function otherMarket(u){
  const dmx=Retail.host(u)==="dienmayxanh.com";
  if([...u.searchParams.keys()].some(k=>!["code","sku"].includes(k)))return null;
  const [,category,slug]=u.pathname.split("/");
- const shared=["tai-nghe","laptop","may-tinh-bang","tablet","loa","sac-dtdd","pin-sac-du-phong","dong-ho-thong-minh","dong-ho-deo-tay","chuot-may-tinh","ban-phim","camera-giam-sat","may-in","man-hinh-may-tinh","may-tinh-de-ban","cap-dien-thoai","phu-kien"];
- const changes=Retail.host(u)==="topzone.vn"?{"iphone":"dien-thoai","mac":"laptop","ipad":"may-tinh-bang","apple-watch":"dong-ho-thong-minh","am-thanh":"tai-nghe"}:dmx?{"dien-thoai":"dtdd"}:{"dtdd":"dien-thoai"};
+ const shared=["tai-nghe","laptop","may-tinh-bang","tablet","loa","sac-dtdd","pin-sac-du-phong","dong-ho-thong-minh","dong-ho-deo-tay","chuot-may-tinh","ban-phim","camera-giam-sat","may-in","man-hinh-may-tinh","may-tinh-de-ban","cap-dien-thoai","phu-kien","adapter-sac","phu-kien-thong-minh","cap-sac","op-lung-iphone","mieng-dan-man-hinh","tui-chong-soc","day-apple-watch"];
+ const changes=Retail.host(u)==="topzone.vn"?{"iphone":"dien-thoai","mac":"laptop","ipad":"may-tinh-bang","apple-watch":"dong-ho-thong-minh","am-thanh":"tai-nghe","phim-but":"phu-kien-thong-minh","sac-du-phong":"pin-sac-du-phong"}:dmx?{"dien-thoai":"dtdd"}:{"dtdd":"dien-thoai"};
  if(!shared.includes(category)&&!Object.hasOwn(changes,category))return null;
  const host=dmx?"www.thegioididong.com":"www.dienmayxanh.com";
  return Retail.productURL("https://"+host+"/"+(changes[category]||category)+"/"+slug+u.search)
 }
 function compareURL(u,p){
- if(!u||!p||p.mismatched||p.wrongRegion||!p.sale||!p.sku||!(/^\d{8,18}$/).test(p.sku))return null;
+ if(!u||!p||p.mismatched||p.wrongRegion||!p.sale||!p.sku||!/^\d{8,18}$/.test(p.sku))return null;
  const [,section,slug]=u.pathname.split("/");
  const top=Retail.host(u)==="topzone.vn";
- const cat=({"dien-thoai":"iphone","dtdd":"iphone","may-tinh-bang":"ipad","tablet":"ipad","laptop":"mac","may-tinh-de-ban":"mac","dong-ho-thong-minh":"apple-watch","tai-nghe":"am-thanh","loa":"am-thanh"})[section];
- if(!top&&(!cat||!/(?:iphone|ipad|macbook|mac mini|imac|apple watch|airpods|homepod)/i.test(p.name)))return null;
+ const cat=({"dien-thoai":"iphone","dtdd":"iphone","may-tinh-bang":"ipad","tablet":"ipad","laptop":"mac","may-tinh-de-ban":"mac","dong-ho-thong-minh":"apple-watch","tai-nghe":"tai-nghe","loa":"loa",
+  "phu-kien-thong-minh":"phim-but","adapter-sac":"adapter-sac","cap-sac":"cap-sac","op-lung-iphone":"op-lung-iphone",
+  "mieng-dan-man-hinh":"mieng-dan-man-hinh","tui-chong-soc":"tui-chong-soc","day-apple-watch":"day-apple-watch",
+  "chuot-may-tinh":"chuot-may-tinh","ban-phim":"ban-phim","pin-sac-du-phong":"sac-du-phong"})[section];
+ if(!top&&(!cat||!/(?:iphone|ipad|macbook|mac mini|imac|apple|airpods|homepod|magsafe|airtag)/i.test(p.name)))return null;
  const target=top?otherMarket(u):Retail.productURL("https://www.topzone.vn/"+cat+"/"+slug);
  if(!target)return null;
  target.search="";target.searchParams.set("code",p.sku);

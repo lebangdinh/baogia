@@ -129,3 +129,12 @@ for(const bad of [{sku:"0000000000002"},{province:"1019"},{source:sample},{soldO
  assert(!lookups.acceptableOther(topPhone,{...second,...bad},province,target));
 assert.equal(lookups.compareURL(target,{...sameItem,mismatched:true}),null);
 console.log("OK: TopZone domain, catalogue, embedded detail, region, version, stock and exact-SKU comparison");
+
+for(const [storeCat,topCat,name] of [["tai-nghe","tai-nghe","AirPods"],["dong-ho-thong-minh","apple-watch","Apple Watch"],["phu-kien-thong-minh","phim-but","Apple Pencil"],["adapter-sac","adapter-sac","Sạc Apple"]]){
+ const tzUrl=R.productURL("topzone.vn/"+topCat+"/mau");
+ const dmxUrl=R.productURL("dienmayxanh.com/"+storeCat+"/mau");
+ const data={...sameItem,name};
+ assert.equal(lookups.compareURL(tzUrl,data).pathname,dmxUrl.pathname);
+ assert.equal(lookups.compareURL(dmxUrl,data).pathname,tzUrl.pathname);
+}
+console.log("OK: accessory comparison in both directions");
